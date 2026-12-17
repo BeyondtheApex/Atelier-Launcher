@@ -1,0 +1,47 @@
+--- a/sdk/lib/_internal/vm/bin/vmservice_server.dart
++++ b/sdk/lib/_internal/vm/bin/vmservice_server.dart
+@@ -273,6 +273,14 @@
+     }
+     final server = _httpServer;
+     if (server != null) {
++      if (server.address.type == InternetAddressType.unix) {
++        // The runner owns this private socket. Its broker publishes the authenticated TCP URL.
++        return Uri(
++          scheme: 'unix',
++          path: server.address.address,
++          queryParameters: {'token': serviceAuthToken},
++        );
++      }
+       final ip = server.address.address;
+       final port = server.port;
+       final path = !_authCodesDisabled ? '$serviceAuthToken/' : '/';
+@@ -314,14 +322,22 @@
+     // Startup HTTP server.
+     Future<bool> startServer() async {
+       try {
+-        var address;
+-        var addresses = await InternetAddress.lookup(_ip);
+-        // Prefer IPv4 addresses.
+-        for (int i = 0; i < addresses.length; i++) {
+-          address = addresses[i];
+-          if (address.type == InternetAddressType.IPv4) break;
++        if (Platform.isAndroid && _ip.startsWith('unix:/')) {
++          final path = _ip.substring('unix:'.length);
++          _httpServer = await HttpServer.bind(
++            InternetAddress(path, type: InternetAddressType.unix),
++            0,
++          );
++        } else {
++          var address;
++          var addresses = await InternetAddress.lookup(_ip);
++          // Prefer IPv4 addresses.
++          for (int i = 0; i < addresses.length; i++) {
++            address = addresses[i];
++            if (address.type == InternetAddressType.IPv4) break;
++          }
++          _httpServer = await HttpServer.bind(address, _port);
+         }
+-        _httpServer = await HttpServer.bind(address, _port);
+       } catch (e, st) {
+         if (_port != 0 && _enableServicePortFallback) {
+           serverPrint(

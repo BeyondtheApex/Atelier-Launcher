@@ -1,0 +1,9 @@
+<resources>
+    <string name="font_manager">Font manager</string>
+    <string name="font_system">System font</string>
+    <string name="font_import">Import TTF or OTF</string>
+    <string name="font_invalid">Choose a valid TTF or OTF font file.</string>
+    <string name="font_remove_message">Remove the imported file? Desktops using it will fall back to their default when refreshed.</string>
+    <string name="resource_fonts">Imported fonts · %1$d files · %2$s allocated</string>
+    <string name="resource_font_basis">Files are counted once in the disk total. Flutter font memory is included in the process PSS. System fonts use no library storage.</string>
+</resources>

@@ -1,0 +1,15 @@
+<resources>
+    <style name="DesktopBiometricTheme" parent="Theme.AppCompat.DayNight.NoActionBar"/>
+    <style name="NormalTheme" parent="ManagementTheme">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowShowWallpaper">true</item>
+    </style>
+    <style name="PreviewOverlayTheme" parent="ManagementTheme">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
+    <style name="LaunchTheme" parent="NormalTheme"/>
+</resources>

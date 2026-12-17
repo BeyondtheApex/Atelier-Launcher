@@ -1,0 +1,44 @@
+# Local builds, package caches and editors
+/.phone/
+/pip/cache/
+build/
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.gradle/
+.kotlin/
+.cxx/
+.idea/
+*.iml
+__pycache__/
+*.py[cod]
+.venv/
+.DS_Store
+local.properties
+*.log
+*.pftrace
+
+# Signing credentials and machine-local settings
+key.properties
+*.keystore
+*.jks
+*.p12
+*.pfx
+.env
+.env.*
+!.env.example
+
+# External tools and retired project directories
+/work/
+/web/
+/desktop/scene_studio/
+/research/
+
+# Flutter project mounted from the private default-project submodule.
+/lib
+/assets
+/pubspec.yaml
+/pubspec.lock
+/launcher.json
+/l10n.yaml
+/android/app/src/main/res/drawable-nodpi/folio_preview.webp

@@ -1,0 +1,13 @@
+name: launcher_shell
+environment:
+  sdk: ^3.14.0
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: ^0.20.3
+  launcher_sdk:
+    path: packages/launcher_sdk
+flutter:
+  generate: true

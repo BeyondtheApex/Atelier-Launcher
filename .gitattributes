@@ -1,0 +1,11 @@
+# The accepted source manifest and offline archives hash the original file bytes.
+# Preserve those bytes across checkouts, including on core.autocrlf=true hosts.
+* -text whitespace=trailing-space,space-before-tab,cr-at-eol
+*.apk binary
+*.jar binary
+*.zip binary
+*.png binary
+*.ttf binary
+*.pftrace binary
+# SSE dispatches its final event on an empty line.
+*.sse whitespace=trailing-space,space-before-tab,cr-at-eol,-blank-at-eof

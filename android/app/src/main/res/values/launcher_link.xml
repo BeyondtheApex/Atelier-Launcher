@@ -1,0 +1,33 @@
+<resources>
+    <string name="runner_bind_rejected">Android blocked the development runner startup. On vivo devices, allow Search Desktop to launch Development Runner in Associated startup.</string>
+    <string name="runner_start_rejected">Android refused to start the development runner.</string>
+    <string name="runner_associated_startup_help">In Settings → Permissions → Associated startup, find Development Runner and allow Search Desktop to launch it. Then return to this page.</string>
+    <string name="runner_startup_help">Check that Development Runner is enabled. If your phone has an Auto-start or Associated startup setting, allow Search Desktop to launch the runner there.</string>
+    <string name="runner_open_startup_settings">Open startup settings</string>
+    <string name="runner_open_app_settings">Open runner app settings</string>
+    <string name="runner_startup_settings_unavailable">Settings could not be opened. Find Development Runner in your phone’s Settings.</string>
+    <string name="launcher_link_title">Launcher Link</string>
+    <string name="launcher_link_listening">Available to the paired computer</string>
+    <string name="agent_remote_access">Allow remote Agent access</string>
+    <string name="agent_remote_note">Paired computers can edit, copy and preview this project and link and edit shared packages. Changes affect all linked projects. Turning this off disconnects this mount. Only the phone can change your default desktop.</string>
+    <string name="link_denied">Project not shared. Enable remote access in the project Agent settings.</string>
+    <string name="link_unpaired">Connect your computer</string>
+    <string name="link_ready">Link enabled · Runner ready</string>
+    <string name="link_starting">Connecting to Runner…</string>
+    <string name="link_replace_code">Pair again</string>
+    <string name="link_pair_help">Generate a code and pair from the Windows tray clipboard menu once. Projects created on your computer are shared automatically. Enable other projects in Agent settings. Pairing again disconnects previous clients.</string>
+    <string name="link_shared">Shared projects: %1$s</string>
+    <string name="link_none">None</string>
+    <string name="link_launch_blocked">If Android blocks background previews, allow the launcher to open background windows or display over other apps in Settings. Keep your phone unlocked.</string>
+    <string name="link_overlay_settings">Display over other apps</string>
+    <string name="link_setup">Runner unavailable. Retrying. Check associated startup and battery access in Launcher Link → Background connection settings.</string>
+    <string name="launcher_link_pair">Generate pairing code</string>
+    <string name="launcher_link_revoke">Revoke pairing</string>
+    <string name="launcher_link_copy">Copy pairing code</string>
+    <string name="launcher_link_code">Show or hide pairing code</string>
+    <string name="launcher_link_error">Launcher Link could not start. Check local network access.</string>
+    <string name="launcher_link_background_settings">Background connection settings</string>
+    <string name="launcher_link_background_help">If the connection stops in the background, check the Battery settings for both apps and allow background activity.</string>
+    <string name="launcher_link_background_vivo">For both apps, open Battery → Background power management → Allow background power use.</string>
+    <string name="launcher_link_open_home_settings">Open launcher app settings</string>
+</resources>

@@ -1,0 +1,33 @@
+<resources>
+    <string name="runner_bind_rejected">系统拒绝启动开发运行器。vivo 手机上，请在「关联启动」中允许「搜索桌面」拉起「桌面开发运行器」。</string>
+    <string name="runner_start_rejected">系统拒绝启动开发运行器。</string>
+    <string name="runner_associated_startup_help">在系统设置的权限管理中找到「关联启动」，允许「搜索桌面」拉起「桌面开发运行器」，然后返回本页。</string>
+    <string name="runner_startup_help">请确认「桌面开发运行器」已启用。如果手机提供「自启动」或「关联启动」设置，请允许「搜索桌面」启动运行器。</string>
+    <string name="runner_open_startup_settings">打开启动设置</string>
+    <string name="runner_open_app_settings">打开运行器应用设置</string>
+    <string name="runner_startup_settings_unavailable">无法打开系统设置，请在手机设置中查找「桌面开发运行器」。</string>
+    <string name="launcher_link_title">电脑连接</string>
+    <string name="launcher_link_listening">等待已配对的电脑连接</string>
+    <string name="agent_remote_access">允许远程 Agent 访问</string>
+    <string name="agent_remote_note">已配对的电脑可以编辑、复制和预览此项目，也能链接和修改共享包，影响所有引用项目。关闭后断开此项目挂载。默认桌面只能在手机上更改。</string>
+    <string name="link_denied">项目未授权。请在项目的「Agent 设置」中开启「允许远程 Agent 访问」。</string>
+    <string name="link_unpaired">连接电脑</string>
+    <string name="link_ready">已开启，运行器就绪</string>
+    <string name="link_starting">正在连接运行器…</string>
+    <string name="link_replace_code">重新配对</string>
+    <string name="link_pair_help">生成配对码，在电脑托盘中选择「从剪贴板配对」。只需配对一次。电脑新建的项目自动允许远程访问，其他项目请在「Agent 设置」中单独开启。重新配对会断开旧连接。</string>
+    <string name="link_shared">已授权项目：%1$s</string>
+    <string name="link_none">暂无</string>
+    <string name="link_launch_blocked">如果系统阻止后台打开预览，请在系统设置中允许「搜索桌面」后台弹出界面或显示在其他应用上层。请保持手机解锁。</string>
+    <string name="link_overlay_settings">显示在其他应用上层</string>
+    <string name="link_setup">运行器连接失败，正在重试。请在「电脑连接 → 后台连接设置」检查关联启动和后台耗电权限。</string>
+    <string name="launcher_link_pair">生成配对码</string>
+    <string name="launcher_link_revoke">撤销配对</string>
+    <string name="launcher_link_copy">复制配对码</string>
+    <string name="launcher_link_code">显示或隐藏配对码</string>
+    <string name="launcher_link_error">电脑连接启动失败，请检查局域网权限。</string>
+    <string name="launcher_link_background_settings">后台连接设置</string>
+    <string name="launcher_link_background_help">如果切到后台后无法连接，请检查两个应用的电量设置，允许后台运行。</string>
+    <string name="launcher_link_background_vivo">请在两个应用的「电量 → 后台耗电管理」中选择「允许后台耗电」。</string>
+    <string name="launcher_link_open_home_settings">打开搜索桌面应用设置</string>
+</resources>

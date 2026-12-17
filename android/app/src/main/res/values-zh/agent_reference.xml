@@ -1,0 +1,18 @@
+<resources>
+  <string name="agent_tools_locked">此会话已开始，工具不可更改</string>
+  <string name="agent_no_tools">没有可用工具</string>
+  <string name="agent_search_api_key">API 密钥</string>
+  <string name="agent_reference_title">代码知识库</string>
+  <string name="agent_reference_builtin">内置项目库</string>
+  <string name="agent_reference_version">%1$d 个文件 · %2$s</string>
+  <string name="agent_reference_import">导入 SQLite 文件</string>
+  <string name="agent_reference_restore">恢复内置库</string>
+  <string name="agent_web_search">网络搜索</string>
+  <string name="agent_search_endpoint">SearXNG 实例地址</string>
+  <string name="agent_search_replace_key">新 API Key（本机已有密钥）</string>
+  <string name="agent_search_remove_key">删除已存密钥</string>
+  <string name="agent_search_save">保存搜索设置</string>
+  <string name="agent_tools_saved">已保存</string>
+  <string name="agent_reference_disk_note">包含导入库、内置库的解压缓存和导入临时文件。安装包内的压缩资料已计入 APK。</string>
+  <string name="agent_reference_metrics">APK 内压缩资料 %1$s。本次宿主进程已查询 %2$d 次，累计 %3$d 毫秒。</string>
+</resources>

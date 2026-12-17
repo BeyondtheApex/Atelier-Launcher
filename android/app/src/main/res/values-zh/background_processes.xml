@@ -1,0 +1,21 @@
+<resources>
+    <string name="background_processes">后台进程</string>
+    <string name="bg_settings">进程设置</string>
+    <string name="bg_limit">会话数量上限（1–64）</string>
+    <string name="bg_capacity">已用 %1$d / 上限 %2$d</string>
+    <string name="bg_empty">暂无 Dart 后台进程</string>
+    <string name="bg_gone">会话已不可用</string>
+    <string name="bg_send">发送一行</string>
+    <string name="bg_stop">停止进程</string>
+    <string name="background_usage">%1$d 个活跃 · PSS %2$s · 临时文件 %3$s</string>
+    <string name="bg_capture">截取画面</string>
+    <string name="bg_run_usage">%1$s · PID %2$s · PSS %3$s · 临时文件 %4$s</string>
+    <string name="bg_inline">内联源码</string>
+    <string name="bg_compiling">编译中</string>
+    <string name="bg_running">运行中</string>
+    <string name="bg_cancelled">已停止</string>
+    <string name="bg_timeout">已超时</string>
+    <string name="bg_render">Flutter 渲染</string>
+    <string name="bg_console">Dart 控制台</string>
+    <string name="bg_no_project">无项目</string>
+</resources>

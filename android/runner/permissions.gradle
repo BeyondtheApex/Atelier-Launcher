@@ -1,0 +1,100 @@
+import com.android.build.api.artifact.SingleArtifact
+
+def aapt = new File(android.sdkDirectory, "build-tools/${android.buildToolsVersion}/" +
+        (System.getProperty('os.name').startsWith('Windows') ? 'aapt.exe' : 'aapt'))
+def runtimeBaseline = [
+    'INTERNET', 'ACCESS_NETWORK_STATE', 'ACCESS_WIFI_STATE', 'CHANGE_WIFI_MULTICAST_STATE',
+    'WAKE_LOCK', 'VIBRATE', 'ACCESS_LOCAL_NETWORK'
+].collect { 'android.permission.' + it } as Set
+def hostOnly = [
+    'android.permission.BIND_APPWIDGET', 'android.permission.READ_CONTACTS', 'android.permission.WRITE_CONTACTS',
+    'android.permission.READ_CALENDAR', 'android.permission.WRITE_CALENDAR', 'android.permission.SET_WALLPAPER',
+    'dev.flutterlauncher.home.permission.BIND_RUNNER', 'dev.flutterlauncher.home.permission.STORAGE_EVENTS'
+] as Set
+
+def inspectManifest = { String tree ->
+    if (!(tree =~ /(?m)^\s*E: manifest /)) throw new GradleException('Missing Android manifest')
+    def permissions = []
+    def declarations = tree.replace('\r\n', '\n') =~ /(?m)^    E: (uses-permission\S*) [^\n]*\n((?:      A: [^\n]*\n?)*)/
+    declarations.each { match, tag, attrs ->
+        if (!(tag in ['uses-permission', 'uses-permission-sdk-23', 'uses-permission-sdk-m'])) {
+            throw new GradleException("Unrecognized permission declaration $tag")
+        }
+        def name = attrs =~ /android:name\([^)]*\)="([^"]+)"/
+        if (!name.find()) throw new GradleException("Unresolved permission in $attrs")
+        def maximum = attrs =~ /android:maxSdkVersion\([^)]*\)=\(type [^)]+\)(0x[0-9a-fA-F]+|\d+)/
+        def maxSdk = maximum.find() ? Integer.decode(maximum.group(1)) : null
+        if (maxSdk == null && attrs.contains('android:maxSdkVersion(')) {
+            throw new GradleException("Unresolved maxSdkVersion for $attrs")
+        }
+        def restrictions = attrs.readLines().findAll {
+            !it.contains('android:name(') && !it.contains('android:maxSdkVersion(')
+        }.collect { it.trim() }.sort()
+        permissions.add([name: name.group(1), minSdk: tag == 'uses-permission' ? 1 : 23,
+                         maxSdk: maxSdk, restrictions: restrictions])
+    }
+    return [sharedUid: tree.contains('android:sharedUserId('), permissions: permissions]
+}
+
+def checkPermissions = { runner, home ->
+    def errors = []
+    if (runner.sharedUid || home?.sharedUid) errors.add('The two applications require independent UIDs')
+    def missing = new TreeSet(runtimeBaseline)
+    runner.permissions.each { row ->
+        if (row.name in hostOnly) errors.add("Host SDK permission requested by runner: $row.name")
+        if (row.minSdk <= 26 && row.maxSdk == null && row.restrictions.isEmpty()) missing.remove(row.name)
+        if (home && !home.permissions.any { item ->
+            item.name == row.name && Math.max(26, item.minSdk) <= Math.max(26, row.minSdk) &&
+                (item.maxSdk == null || (row.maxSdk != null && row.maxSdk <= item.maxSdk)) &&
+                row.restrictions.containsAll(item.restrictions)
+        }) errors.add("Runner permission exceeds the paired Home declaration: $row")
+    }
+    missing.each { errors.add("Missing full runner baseline declaration: $it") }
+    return errors
+}
+
+def readManifest = { apk ->
+    def result = providers.exec { commandLine(aapt, 'dump', 'xmltree', apk, 'AndroidManifest.xml') }
+    inspectManifest(result.standardOutput.asText.get())
+}
+
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+    def name = variant.name.capitalize()
+    def apkDirectory = variant.artifacts.get(SingleArtifact.APK.INSTANCE)
+    def loader = variant.artifacts.getBuiltArtifactsLoader()
+    def homeDirectory = rootProject.project(':app').layout.buildDirectory.dir("outputs/apk/${variant.name}")
+    def verifyApks = { paired ->
+        def built = loader.load(apkDirectory.get())
+        if (!built || built.elements.empty) throw new GradleException("Missing ${variant.name} APK")
+        built.elements.each { element ->
+            def abi = element.filters.find { it.filterType.toString() == 'ABI' }?.identifier
+            if (!abi) throw new GradleException("Missing ABI filter on ${element.outputFileName}")
+            def runner = readManifest(element.outputFile)
+            def home = null
+            if (paired) {
+                def metadataFile = new File(homeDirectory.get().asFile, 'output-metadata.json')
+                def metadata = new groovy.json.JsonSlurper().parse(metadataFile)
+                def homeElement = metadata.elements.find { row ->
+                    row.filters.any { it.filterType == 'ABI' && it.value == abi }
+                }
+                if (!homeElement) throw new GradleException("Missing paired Home APK for ${abi}")
+                home = readManifest(new File(metadataFile.parentFile, homeElement.outputFile))
+            }
+            def errors = checkPermissions(runner, home)
+            logger.lifecycle(groovy.json.JsonOutput.toJson([runner: runner, home: home, errors: errors]))
+            if (errors) throw new GradleException(errors.join('\n'))
+        }
+    }
+    def verify = tasks.register("verify${name}RunnerPermissions") {
+        inputs.dir(apkDirectory)
+        inputs.file(aapt)
+        doLast { verifyApks(null) }
+    }
+    tasks.matching { it.name == "assemble${name}" }.configureEach { dependsOn(verify) }
+    tasks.register("verify${name}PairPermissions") {
+        dependsOn(":app:package${name}")
+        inputs.dir(apkDirectory)
+        inputs.files(aapt, homeDirectory)
+        doLast { verifyApks(true) }
+    }
+}

@@ -1,0 +1,18 @@
+<resources>
+    <string name="icons_manager">图标管理</string>
+    <string name="icons_system">系统图标</string>
+    <string name="icons_sources">图标来源</string>
+    <string name="icons_rules">来源规则</string>
+    <string name="icons_add">添加矢量图标</string>
+    <string name="icons_fallback">选择替补来源</string>
+    <string name="icons_set">集合名称</string>
+    <string name="icons_package">应用包名</string>
+    <string name="icons_art">分层矢量 JSON</string>
+    <string name="icons_move">移动</string>
+    <string name="icons_preview">预览图标</string>
+    <string name="icons_clear">移除规则</string>
+    <string name="icons_backup_for">%1$s 的替补</string>
+    <string name="icons_choose_app">选择已安装应用</string>
+    <string name="icons_modify">编辑矢量图</string>
+    <string name="icons_tip">填写集合名称和应用包名，前景路径使用 108 × 108 画布。</string>
+</resources>

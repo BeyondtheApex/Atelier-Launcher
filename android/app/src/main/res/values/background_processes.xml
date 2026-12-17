@@ -1,0 +1,21 @@
+<resources>
+    <string name="background_processes">Background processes</string>
+    <string name="bg_settings">Process settings</string>
+    <string name="bg_limit">Maximum sessions (1–64)</string>
+    <string name="bg_capacity">%1$d active / %2$d allowed</string>
+    <string name="bg_empty">No Dart processes yet</string>
+    <string name="bg_gone">Session unavailable</string>
+    <string name="bg_send">Send line</string>
+    <string name="bg_stop">Stop</string>
+    <string name="background_usage">%1$d active · PSS %2$s · temporary files %3$s</string>
+    <string name="bg_capture">Capture frame</string>
+    <string name="bg_run_usage">%1$s · PID %2$s · PSS %3$s · temporary files %4$s</string>
+    <string name="bg_inline">Inline source</string>
+    <string name="bg_compiling">Compiling</string>
+    <string name="bg_running">Running</string>
+    <string name="bg_cancelled">Stopped</string>
+    <string name="bg_timeout">Timed out</string>
+    <string name="bg_render">Flutter render</string>
+    <string name="bg_console">Dart console</string>
+    <string name="bg_no_project">No project</string>
+</resources>

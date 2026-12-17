@@ -1,0 +1,25 @@
+<resources>
+    <string name="formal_saved_build">已发布 AOT · %1$s</string>
+    <string name="backup_builtin_formal">备份内置桌面正式配置</string>
+    <string name="restore_builtin_profiles">恢复内置桌面正式配置</string>
+    <string name="runner_disk_sample">开发端已分配字节 · 项目 %1$d · 编译器 %2$d · 缓存 %3$d · 候选 %4$d · 会话 %5$d · 编译暂存 %6$d · 历史 %7$d</string>
+    <string name="runner_disk_unavailable">开发端磁盘采样不可用</string>
+    <string name="runner_absent">开发运行器未安装</string>
+    <string name="runner_identity_mismatch">开发运行器的签名或 UID 不匹配</string>
+    <string name="runner_unavailable">开发运行器暂时不可用</string>
+    <string name="runner_protocol_mismatch">开发运行器协议版本不匹配</string>
+    <string name="runner_resource_sample">开发端 UID %1$d · APK %2$s · 服务进程 %3$d PSS %4$s · UID PSS %6$s · %5$s</string>
+    <string name="formal_confirm_title">发布正式桌面</string>
+    <string name="formal_confirm_message">项目 %1$s\n构建 %2$s\n主包私有副本 SHA-256\n%3$s\n\n此 AOT 版本及其原生代码将以主 APP 身份运行，并使用主 APP 可访问的数据。</string>
+    <string name="formal_confirm_accept">使用此版本</string>
+    <string name="backup_invalid_history">备份中的工作区历史损坏或缺失。请选择完整的备份后重试。</string>
+    <string name="preview_agent_model">预览 Agent 模型</string>
+    <string name="preview_agent_off">关闭预览 Agent</string>
+    <string name="preview_agent_select">请在预览工具中选择模型。</string>
+    <string name="preview_agent_disclosure">此预览可向 %1$s 发送消息并读取回复。可使用的项目工具：%2$s。</string>
+    <string name="preview_runner_tools_only">请在项目预览中注册 Dart 工具。</string>
+    <string name="preview_haptic_source">触感数据来源</string>
+    <string name="preview_haptic_sample">模拟震动</string>
+    <string name="preview_haptic_device">设备震动</string>
+    <string name="preview_project_change">允许此次预览修改项目？</string>
+</resources>

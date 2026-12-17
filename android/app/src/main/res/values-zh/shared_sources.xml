@@ -1,0 +1,12 @@
+<resources>
+    <string name="shared_title">共享源码包</string>
+    <string name="shared_create">新建并链接 Dart 包</string>
+    <string name="shared_help">在 packages/ 下编辑。所有链接此包的项目都会看到修改，包括已授权远程编辑的项目。构建和导出会保留当时的源码。</string>
+    <string name="shared_active">已链接</string>
+    <string name="shared_link">链接到此项目</string>
+    <string name="shared_delete">删除共享包</string>
+    <string name="shared_delete_note">仅可删除没有项目链接的共享包。将永久删除 %1$s 的共享源码。</string>
+    <string name="shared_fork">从此版本创建并链接共享包</string>
+    <string name="shared_linked">已链接 packages/%1$s</string>
+    <string name="shared_deleted">已删除共享包 %1$s</string>
+</resources>

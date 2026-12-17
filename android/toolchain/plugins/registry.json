@@ -1,0 +1,17 @@
+[
+  {
+    "name": "flutter_displaymode",
+    "version": "0.7.0",
+    "sha256": "96ab5de23280e1f38071c03a1a2563c4360b07822e8a5acdcaaa1d5e8dcb0af3",
+    "entry": "lib/flutter_displaymode.dart",
+    "implementation": "com.ajinasokan.flutterdisplaymode.DisplayModePlugin",
+    "adapter": "LinkedDisplayMode",
+    "permissions": [],
+    "methods": {
+      "getActiveMode": "display.activeMode",
+      "getSupportedModes": "display.supportedModes",
+      "getPreferredMode": "display.preferredMode",
+      "setPreferredMode": "display.setPreferredMode"
+    }
+  }
+]

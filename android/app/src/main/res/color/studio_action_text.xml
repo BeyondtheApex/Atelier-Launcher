@@ -1,0 +1,1 @@
+<selector xmlns:android="http://schemas.android.com/apk/res/android"><item android:state_enabled="false" android:color="@color/management_secondary" android:alpha="0.55"/><item android:color="@color/management_ink"/></selector>

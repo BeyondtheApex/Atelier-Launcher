@@ -1,0 +1,128 @@
+import groovy.json.JsonSlurper
+
+// Check the wire names at the dispatch boundaries, including event-only operations.
+def contract = file('src/main/assets/host-api.json')
+def host = file('src/main/java/dev/flutterlauncher/home')
+def kotlinHost = file('src/main/kotlin/dev/flutterlauncher/home')
+def sdk = fileTree('../../packages/launcher_sdk/lib') { include '**/*.dart' }
+def manifest = file('../../launcher.json')
+
+// Keep this vocabulary in step with OperationSchema. Catch malformed nested
+// contracts during packaging, before either transport tries to validate data.
+def validateSchema(Object node, String path) {
+    if (!(node instanceof Map)) throw new GradleException("Expected a schema object at $path")
+    def allowed = ['type', 'nullable', 'enum']
+    if (node.type == 'object') allowed += ['properties', 'required', 'additionalProperties']
+    if (node.type == 'array') allowed += ['items']
+    if (!(node.type in ['any', 'null', 'boolean', 'integer', 'number', 'string', 'bytes', 'object', 'array', 'stream'])
+            || !(node.keySet() - allowed).isEmpty()
+            || (node.containsKey('nullable') && !(node.nullable instanceof Boolean))
+            || (node.containsKey('enum') && (!(node.enum instanceof List) || node.enum.empty))) {
+        throw new GradleException("Invalid schema at $path")
+    }
+    def fields = node.getOrDefault('properties', [:])
+    def required = node.getOrDefault('required', [])
+    if (!(fields instanceof Map) || !(required instanceof List) || required.size() != required.toSet().size()
+            || !fields.keySet().containsAll(required)) throw new GradleException("Invalid fields at $path")
+    fields.each { key, value -> validateSchema(value, "$path.$key") }
+    if (node.containsKey('items')) validateSchema(node.items, "${path}.items")
+    if (node.containsKey('additionalProperties') && !(node.additionalProperties instanceof Boolean))
+        validateSchema(node.additionalProperties, "${path}.additionalProperties")
+}
+
+def verify = tasks.register('verifyHostContract') {
+    inputs.files(contract, sdk, manifest, fileTree(host) { include '*.java' }, fileTree(kotlinHost) { include '*.kt' })
+    inputs.property('pluginOperations', linkedPlugins.collectMany { it.methods.values().toList() })
+    doLast {
+        def definitions = new JsonSlurper().parse(contract, 'UTF-8')
+        def source = { name ->
+            def files = [new File(host, name + '.java'), new File(kotlinHost, name + '.kt')].findAll { it.isFile() }
+            if (files.size() != 1) throw new GradleException("Expected one implementation of $name")
+            files.first().getText('UTF-8')
+        }
+        def names = { text -> (text =~ /"(\w+\.\w+)"/).collect { it[1] }.toSet() }
+        def cases = { text ->
+            (text =~ /\bcase\s+((?:"\w+\.\w+"\s*,\s*)*"\w+\.\w+")\s*->/)
+                    .collect { names(it[1]) }.flatten().toSet()
+        }
+        def same = { label, expected, actual ->
+            if (expected != actual) throw new GradleException(
+                    label + ': missing ' + (expected - actual) + ', unexpected ' + (actual - expected))
+        }
+        def projectTools = source('ProjectTools')
+        def kotlinCases = { text ->
+            (text =~ /((?:"\w+\.\w+"\s*,\s*)*"\w+\.\w+")\s*->/)
+                    .collect { names(it[1]) }.flatten().toSet()
+        }
+        def allowlist = names(projectTools.substring(0, projectTools.indexOf('@JvmStatic fun invoke')))
+        def delegated = definitions.findAll { key, value -> value.delegatable }.keySet()
+        if (!allowlist.containsAll(delegated)) throw new GradleException("Unrouted Agent tools: ${delegated - allowlist}")
+        def forbidden = delegated.findAll { it.startsWith('iconSets.') || it.startsWith('runtime.') || it.startsWith('backups.') }
+        if (forbidden) throw new GradleException("Privileged operations in Agent catalog: $forbidden")
+        same('ProjectTools handlers', allowlist, kotlinCases(projectTools) + kotlinCases(source('PackageCalls')))
+
+        def activity = source('HomeActivity')
+        def gateway = source('ShellGateway')
+        def handlers = cases(activity) + kotlinCases(activity) + kotlinCases(gateway) + kotlinCases(source('ProjectManagementCalls')) + kotlinCases(source('AssetCalls')) + allowlist
+        if (gateway.contains('if (original.method == "tools.invoke")')) handlers.add('tools.invoke')
+        linkedPlugins.each { plugin ->
+            plugin.methods.values().each { name ->
+                if (!definitions[name]?.declaration || !handlers.add(name))
+                    throw new GradleException("Unknown, ungated or duplicate plugin handler: $name")
+                def permission = definitions[name].permission
+                if (permission && !plugin.permissions.contains(permission))
+                    throw new GradleException("Plugin ${plugin.name} omits $permission required by $name")
+            }
+        }
+        def events = [:]
+        def streams = source('EngineStreams')
+        if (!activity.contains('streams?.close()') || !streams.contains('channel.setStreamHandler(binding)') ||
+                !streams.contains('channel.setStreamHandler(null)') || !streams.contains('delegate.onCancel(args)'))
+            throw new GradleException("Engine event registration or cancellation missing")
+        (activity =~ /streams\.register\("([\w.]+)"/).each { match, name ->
+            if (events.containsKey(name)) throw new GradleException("Duplicate event registration: $name")
+            events[name] = "dev.flutterlauncher/$name".toString()
+        }
+        same('Event channels', definitions.findAll { k, v -> v.eventChannel }.keySet(), events.keySet())
+        same('Method handlers', definitions.findAll { k, v -> v.result != 'stream' }.keySet(), handlers)
+        definitions.each { name, op ->
+            validateSchema(op.parameters, name + '.parameters')
+            validateSchema(op.returns, name + '.returns')
+            if (op.containsKey('systemEffect') && (!(op.systemEffect instanceof Boolean) ||
+                    (op.systemEffect && (op.result == 'stream' || !op.errors.containsAll(['request_conflict','effect_unconfirmed','not_started'])))))
+                throw new GradleException("Invalid system effect contract: $name")
+            if (!op.description || !op.scope || !op.dataCategory || !op.foreground ||
+                    !(op.errors instanceof List) || !op.errors || !(op.declaration instanceof Boolean) ||
+                    !(op.delegatable instanceof Boolean) || op.parameters?.type != 'object' ||
+                    op.returns?.type != op.result || events[name] != op.eventChannel ||
+                    (op.delegatable && (!op.declaration || op.result == 'stream' || !op.modelOutput)))
+                throw new GradleException("Invalid operation contract: $name")
+        }
+        def builtin = new JsonSlurper().parse(manifest, 'UTF-8')
+        def unknown = builtin.capabilities - definitions.keySet().toList()
+        if (unknown) throw new GradleException("Unknown built-in declarations: $unknown")
+
+        def kinds = [Map:'object', List:'array', String:'string', int:'integer', 'void':'null',
+                     Uint8List:'bytes', WorkspaceRecord:'object', PackageRecord:'object', AgentEvent:'object']
+        def sdkNames = [] as Set
+        sdk.each { file ->
+            def dart = file.getText('UTF-8')
+            (dart =~ /'(?:dev\.flutterlauncher\/)?(\w+\.\w+)'/).each { match, name ->
+                if (name in ['home.pressed', 'config.changed'] || name.endsWith('.dart')) return
+                if (!definitions.containsKey(name)) throw new GradleException("Unknown SDK operation: $name")
+                sdkNames.add(name)
+            }
+            (dart =~ /\b(invokeMapMethod|invokeListMethod|invokeMethod|invoke)(?:<(\w+)[^()]*?>)?\s*\(\s*'(\w+\.\w+)'/)
+                    .each { match, method, type, name ->
+                        def kind = method == 'invokeMapMethod' ? 'object' :
+                                method == 'invokeListMethod' ? 'array' : kinds[type]
+                        if (kind && kind != definitions[name]?.result)
+                            throw new GradleException("SDK expects $kind for $name")
+                    }
+        }
+        same('Dart access to delegated tools', delegated, sdkNames.intersect(delegated))
+        logger.lifecycle('Verified ' + definitions.size() + ' operations, ' + delegated.size() +
+                ' Agent tools, ' + events.size() + ' event channels')
+    }
+}
+tasks.named('preBuild').configure { dependsOn(verify) }

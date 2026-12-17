@@ -1,0 +1,5 @@
+<resources>
+    <style name="StudioBase" parent="@android:style/Theme.Material.Light.NoActionBar"/>
+    <style name="StudioDialogBase" parent="@android:style/Theme.Material.Light.Dialog.Alert"/>
+    <style name="StudioWindowBase" parent="@android:style/Theme.Material.Light.Dialog.NoActionBar"/>
+</resources>

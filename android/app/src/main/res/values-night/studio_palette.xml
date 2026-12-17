@@ -1,0 +1,24 @@
+<resources>
+    <color name="management_background">#11131B</color>
+    <color name="management_card">#1C1F2A</color>
+    <color name="management_active">#313454</color>
+    <color name="management_accent">#B5B9FF</color>
+    <color name="management_secondary">#AFB8CD</color>
+    <color name="management_ink">#EDF0FA</color>
+    <color name="management_line">#393F51</color>
+    <color name="management_on_accent">#20224B</color>
+    <color name="management_error">#FFABB1</color>
+    <color name="management_ripple">#38B5B9FF</color>
+    <color name="management_available">#42564D</color>
+    <color name="management_used">#79D9B8</color>
+    <color name="management_reserved">#F0BB68</color>
+    <bool name="studio_light_bars">false</bool>
+    <color name="workspace_rail">#191C26</color>
+    <color name="workspace_source">#A4ABFF</color>
+    <color name="workspace_build">#B6A1E7</color>
+    <color name="workspace_runtime">#77C9C3</color>
+    <color name="workspace_cache">#E4B46C</color>
+    <color name="workspace_other">#AAB9D0</color>
+    <color name="workspace_storage_surface">#303655</color>
+    <color name="workspace_storage_text">#FFFFFF</color>
+</resources>

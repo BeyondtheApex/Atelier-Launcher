@@ -1,0 +1,22 @@
+def mode = providers.gradleProperty('launcherSigning').getOrElse('development')
+if (!(mode in ['development', 'production'])) throw new GradleException('Invalid launcherSigning')
+
+def env = { name ->
+    def value = providers.environmentVariable(name).orNull
+    if (!value?.trim()) throw new GradleException("Production signing requires ${name}")
+    value
+}
+if (mode == 'production') {
+    android.signingConfigs.create('production') {
+        storeFile = rootProject.file('app').toPath().resolve(env('LAUNCHER_KEYSTORE')).toFile()
+        if (!storeFile.isFile()) throw new GradleException('LAUNCHER_KEYSTORE must point to an existing file')
+        storePassword = env('LAUNCHER_STORE_PASSWORD')
+        keyAlias = env('LAUNCHER_KEY_ALIAS')
+        keyPassword = env('LAUNCHER_KEY_PASSWORD')
+    }
+}
+android.buildTypes.getByName('release').signingConfig = android.signingConfigs.getByName(
+        mode == 'production' ? 'production' : 'debug')
+android.buildTypes.matching { it.name == 'profile' }.configureEach {
+    signingConfig = android.buildTypes.getByName('release').signingConfig
+}

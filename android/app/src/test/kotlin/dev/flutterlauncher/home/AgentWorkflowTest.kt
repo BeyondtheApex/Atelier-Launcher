@@ -1,0 +1,60 @@
+package dev.flutterlauncher.home
+
+import ai.koog.agents.core.agent.AIAgent
+import ai.koog.agents.core.agent.config.AIAgentConfig
+import ai.koog.agents.core.tools.ToolRegistry
+import ai.koog.agents.features.eventHandler.feature.handleEvents
+import ai.koog.agents.testing.tools.TestBlankTool
+import ai.koog.agents.testing.tools.getMockExecutor
+import ai.koog.prompt.dsl.prompt
+import ai.koog.prompt.llm.LLMCapability
+import ai.koog.prompt.llm.LLMProvider
+import ai.koog.prompt.llm.LLModel
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class AgentWorkflowTest {
+    @Test fun reportsToolFailureToTheNextModelRequest() = runBlocking {
+        val lookup = TestBlankTool("preview__current")
+        val mock = getMockExecutor {
+            mockLLMToolCall(lookup, TestBlankTool.Args("preview_unavailable")) onRequestEquals "Inspect preview"
+            mockLLMAnswer("Open a JIT preview first").asDefaultResponse
+        }
+        val events = mutableListOf<String>()
+        val snapshots = ai.koog.agents.snapshot.providers.InMemoryPersistenceStorageProvider()
+        val agent = AIAgent(promptExecutor=mock, strategy=launcherWorkflow { false },
+            agentConfig=AIAgentConfig(maxAgentIterations=30,prompt=prompt("test") {}, model=LLModel(LLMProvider.OpenAI,"test",listOf(LLMCapability.Tools))),
+            toolRegistry=ToolRegistry.builder().apply { tool(lookup) }.build()) {
+            install(ai.koog.agents.snapshot.feature.Persistence) { storage=snapshots }
+            handleEvents {
+                onLLMCallStarting { events.add("request") }
+                onToolCallStarting { events.add(it.toolName) }
+            }
+        }
+        assertEquals("Open a JIT preview first",agent.createSession("first").run("Inspect preview"))
+        assertEquals(listOf("request","preview__current","request"),events)
+        val checkpoint = snapshots.getCheckpoints("first").first { it.graphProperties?.nodePath?.endsWith("record")==true }
+        events.clear()
+        val result = ai.koog.agents.snapshot.feature.Persistence.runFromCheckpoint(agent,"Inspect preview",checkpoint)
+        assertEquals("Open a JIT preview first",result)
+        assertEquals(listOf("request"),events)
+    }
+
+    @Test fun compressionSeesTheCompletedToolResult() = runBlocking {
+        val tool = TestBlankTool("files__read")
+        val mock = getMockExecutor {
+            mockLLMToolCall(tool, TestBlankTool.Args("revision-verified")) onRequestEquals "Read"
+            mockLLMAnswer("Preserved result").asDefaultResponse
+        }
+        var compressed = false
+        val agent = AIAgent(promptExecutor=mock, strategy=launcherWorkflow { prompt ->
+            compressed = prompt.messages.last().toString().contains("revision-verified")
+            true
+        }, agentConfig=AIAgentConfig(maxAgentIterations=20, prompt=prompt("test") {},
+            model=LLModel(LLMProvider.OpenAI,"test",listOf(LLMCapability.Tools))),
+            toolRegistry=ToolRegistry.builder().apply { tool(tool) }.build())
+        assertEquals("Preserved result", agent.run("Read"))
+        assertEquals(true,compressed)
+    }
+}

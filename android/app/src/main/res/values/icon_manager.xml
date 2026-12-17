@@ -1,0 +1,18 @@
+<resources>
+    <string name="icons_manager">Icon manager</string>
+    <string name="icons_system">System icons</string>
+    <string name="icons_sources">Icon sources</string>
+    <string name="icons_rules">Source rules</string>
+    <string name="icons_add">Add vector icon</string>
+    <string name="icons_fallback">Choose fallback</string>
+    <string name="icons_set">Set name</string>
+    <string name="icons_package">Application package name</string>
+    <string name="icons_art">Layered vector JSON</string>
+    <string name="icons_move">Move</string>
+    <string name="icons_preview">Preview artwork</string>
+    <string name="icons_clear">Remove rule</string>
+    <string name="icons_backup_for">Fallback for %1$s</string>
+    <string name="icons_choose_app">Choose installed app</string>
+    <string name="icons_modify">Edit vector artwork</string>
+    <string name="icons_tip">Enter a set name and an application package. Foreground paths use a 108 × 108 canvas.</string>
+</resources>

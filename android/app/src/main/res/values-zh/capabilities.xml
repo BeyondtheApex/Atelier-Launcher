@@ -1,0 +1,188 @@
+<resources>
+    <string-array name="capability_descriptions">
+        <item>"dart.capture\t截取指定实验的 Flutter 画面。"</item>
+        <item>"dart.reload\t热重载指定实验的入口。"</item>
+        <item>"dart.list\t列出我的 Dart 后台进程和会话容量。"</item>
+        <item>"dart.start\t在从包工作区执行 Dart 文件或源码。"</item>
+        <item>"dart.read\t读取本次执行的输出、错误和退出状态。"</item>
+        <item>"dart.input\t向本次 Dart 执行发送输入。"</item>
+        <item>"dart.cancel\t停止本次 Dart 执行并释放会话。"</item>
+        <item>"haptics.capabilities\t读取默认振子、分段调幅、当前系统触感偏好及可用标准反馈。"</item>
+        <item>"haptics.feedback\t在当前窗口请求 Android 标准交互触感并返回系统接受结果。"</item>
+        <item>"haptics.play\t向默认振子提交完整波形。支持逐段毫秒时长和幅度、循环起点及显式降级。"</item>
+        <item>"haptics.playPredefined\t请求 Android 预定义振动，可要求硬件原生支持。"</item>
+        <item>"haptics.cancel\t释放本引擎当前播放句柄，句柄过期或重复释放返回 false。"</item>
+        <item>"assets.import\t从系统选择器导入文件，共享原件并记录当前配置/实例的引用。"</item>
+        <item>"assets.list\t按摘要分页列出本作用域的用户资产。"</item>
+        <item>"assets.open\t凭本作用域的资产引用分块读取字节。"</item>
+        <item>"assets.remove\t解除本作用域的资产引用。清理时回收无人引用的原件。"</item>
+        <item>"storage.usage\t分别查询当前作用域的用户原件和业务库、配置壁纸、所属项目的恢复点、源码、构建及可重建缓存的文件字节数。"</item>
+        <item>"storage.clearCache\t清理当前项目可重建的索引、本配置壁纸裁切缓存及无人引用的用户资产。"</item>
+        <item>"storage.openDatabase\t在当前引擎的配置和组件实例中打开逻辑 SQLite 库。"</item>
+        <item>"storage.query\t执行参数化只读 SQL，按列和行返回分页结果。"</item>
+        <item>"storage.transaction\t原子执行参数化 SQL 批次，可在同一事务内验证并升级格式版本。"</item>
+        <item>"storage.closeDatabase\t释放当前引擎和实例的数据库句柄。"</item>
+        <item>"projects.remove\t用户在管理页选择项目并确认删除，返回已删除的项目 ID。活动、回退、预览及构建中的项目受到保护。"</item>
+        <item>"projects.create\t在管理页确认后创建可离线编译的空白 Dart 项目。"</item>
+        <item>"projects.clone\t在管理页确认后复制本项目源码及锁定依赖，分配新项目 ID。"</item>
+        <item>"projects.list\t列出本项目；choose 为真时由用户勾选本次提供的项目。"</item>
+        <item>"projects.describe\t查询本项目的入口、能力来源和可用 AOT 构建；可由用户前台选择另一个项目。"</item>
+        <item>"projects.inspectArchive\t在系统文件选择器中选取归档，返回暂存验证后的项目清单、直接依赖及能力来源。"</item>
+        <item>"projects.import\t选择归档，通过原生管理页审查并确认后，返回新项目 ID。"</item>
+        <item>"projects.replace\t在管理页审查归档和新增能力，再原子替换当前项目的工作副本。返回原项目 ID。"</item>
+        <item>"projects.export\t使用系统文件选择器导出本项目当前源码、资源和锁定依赖。"</item>
+        <item>"profiles.list\t列出调用项目的正式配置，返回稳定 ID 和名称。"</item>
+        <item>"profiles.create\t在调用项目创建空白桌面配置。"</item>
+        <item>"profiles.clone\t将本项目的配置复制为新 ID，保留设置，系统组件使用独立放置。"</item>
+        <item>"profiles.remove\t删除本项目的闲置配置；部署、预览及待处理操作引用的配置保留。"</item>
+        <item>"profiles.select\t请求采用调用项目的指定配置，由管理页继续；相同参数和请求 ID 可查询结果。"</item>
+        <item>"home.status\t查询 Android 用户当前的默认桌面角色及角色选择入口。"</item>
+        <item>"home.requestRole\t从前台打开系统桌面选择器，返回系统当前角色。已经是默认桌面时直接返回状态。"</item>
+        <item>"preview.start\t请求打开本项目 JIT 工作副本或指定 AOT 构建。相同请求 ID 和参数可查询处理状态；在管理页继续或拒绝。submitted 表示已交给 Android，首帧和实际运行版本另行查询。"</item>
+        <item>"preview.restart\t请求重新打开提交请求时本项目占用的预览窗口。相同请求 ID 和参数可查询处理状态；在管理页继续或拒绝。submitted 表示已交给 Android，首帧和实际运行版本另行查询。"</item>
+        <item>"preview.stop\t请求结束提交请求时本项目占用的预览窗口。相同请求 ID 和参数可查询处理状态；在管理页继续或拒绝。submitted 表示已交给 Android，首帧和实际运行版本另行查询。"</item>
+        <item>"runtime.activate\t请求采用本项目指定的 AOT 桌面构建及配置。相同请求 ID 和参数可查询处理状态；在管理页继续或拒绝。submitted 表示已交给 Android，首帧和实际运行版本另行查询。"</item>
+        <item>"runtime.rollback\t请求将本项目当前活动桌面恢复到先前确认的桌面。相同请求 ID 和参数可查询处理状态；在管理页继续或拒绝。submitted 表示已交给 Android，首帧和实际运行版本另行查询。"</item>
+        <item>"runtime.current\t查询本项目已确认、回退及待启动的配置与构建。"</item>
+        <item>"runtime.lifecycle\t订阅当前引擎可见性、前台状态和首帧，订阅时立即发送当前值。"</item>
+        <item>"host.info\t宿主、设备及引擎版本"</item>
+        <item>"host.capabilities\t当前宿主支持的操作"</item>
+        <item>"host.describe\t读取操作契约"</item>
+        <item>"tools.list\t列出可通过 tools.invoke 调用的宿主方法。delegatableOnly 仅列当前壳已声明且可选入 Agent 会话的工具。"</item>
+        <item>"tools.describe\t读取工具契约"</item>
+        <item>"tools.invoke\t以当前项目/配置身份调用目标。systemEffect 操作可带稳定 requestId 重试；历史结果仅保存操作状态。"</item>
+        <item>"access.declarations\t项目及依赖的能力来源"</item>
+        <item>"access.status\t检查某项操作的声明及系统权限"</item>
+        <item>"access.request\t请求已声明操作所需的 Android 权限"</item>
+        <item>"access.openSettings\t打开 Android 应用权限设置"</item>
+        <item>"access.history\t读取当前项目最近的敏感访问记录"</item>
+        <item>"widgets.providers\t列出可见系统提供方及 Android 用户、尺寸和配置能力"</item>
+        <item>"widgets.list\t列出当前配置的系统小组件及绑定状态"</item>
+        <item>"widgets.bind\t通过系统绑定确认与必需的提供方配置添加组件；已复制布局可按原句柄重新绑定"</item>
+        <item>"widgets.configure\t打开此组件提供方的配置窗口"</item>
+        <item>"widgets.attachView\t获取当前配置中供 Flutter 原生视图使用的组件句柄与状态"</item>
+        <item>"widgets.release\t从本配置移除组件并回收 Android 小组件 ID"</item>
+        <item>"widgets.watch\t小组件布局或可用状态变化通知"</item>
+        <item>"widgets.move\t在当前配置中移动系统小组件，目标位置从 0 开始"</item>
+        <item>"widgets.resize\t按提供方限制设置组件高度，单位 dp"</item>
+        <item>"workspace.locations\t当前项目源码、产物、日志和预览图缓存位置，以及最近构建日志 ID"</item>
+        <item>"workspace.export\t打开 Android 文件选择器，导出当前工作副本源码、锁定包及资产"</item>
+        <item>"logs.read\t按此项目构建 ID 和 UTF-8 字节游标读取 AOT 编译日志"</item>
+        <item>"logs.follow\t读到文件末尾时可等待新日志，waitMs 最长 5000 毫秒"</item>
+        <item>"logs.export\t导出当前项目的 AOT 构建日志或预览诊断 JSONL。build 与 session 二选一，均省略时导出项目全部预览诊断"</item>
+        <item>"preview.current\t查询当前项目正在运行的 JIT 预览会话 ID 与已加载修订"</item>
+        <item>"metrics.frames\t读取当前引擎的 Android 窗口帧及可用的 Flutter 构建、光栅和总耗时分布"</item>
+        <item>"metrics.startup\t区分冷启动、激活和预览首帧，报告热返回与独立编译时长"</item>
+        <item>"metrics.apiCalls\t按当前引擎统计宿主调用次数、错误和耗时"</item>
+        <item>"metrics.subscriptions\t读取引擎仍在监听的事件、传感器和日历观察器"</item>
+        <item>"preview.frameStats\t读取指定项目预览及加载修订的帧时间分布"</item>
+        <item>"debug.connection\t开启或读取本项目指定 JIT 会话的本机 WebSocket 调试连接及 adb 转发命令"</item>
+        <item>"debug.close\t断开指定 JIT 会话已连接的调试器，撤销旧入口"</item>
+        <item>"preview.capture\t读取指定已加载修订的 Flutter 表面，保存应用缓存 PNG 并返回尺寸、路径和可选模型附件 ID"</item>
+        <item>"preview.reload\t检查会话、已加载修订和每个 Dart 源文件的内容修订，sources 使用编辑或撤销返回的 revisions 中各 Dart 路径对应的新修订。提交实际变更 URI 并返回已加载修订及重建结果"</item>
+        <item>"diagnostics.read\t按当前项目、可选预览会话和事件游标读取设备端初次编译、增量重载及重建诊断"</item>
+        <item>"files.read\t读取 UTF-8 源码及 SHA-256 修订，缺失文件的修订为 absent"</item>
+        <item>"files.list\t按目录列举项目文件。传上页 next 至 after 可继续"</item>
+        <item>"files.search\t在指定目录递归查找字串，每个匹配文件返回首处行号、摘录及可直接用于编辑的整文件 SHA-256 修订。即使当前页为空也应读至 next 为空"</item>
+        <item>"files.applyPatch\t批量编辑源码。每项填写 path、从 files.search 或 files.read 获得的 expectedRevision 和 operation。局部修改使用 replace，oldText 必须只出现一次，newText 为替换内容。write 带完整 text，delete 删除。首次编辑省略 checkpoint 即自动建点，返回的 id 可撤销整批。命名检查点须先向 changes.checkpoint 提交 label，再将返回的 id 传入 checkpoint。返回 revisions，记录此调用实际写入的相对路径和新内容修订，删除为 absent。"</item>
+        <item>"files.diff\t列出该检查点的改动路径，传 path 返回该文件两侧的文本与修订"</item>
+        <item>"changes.checkpoint\t使用 label 给一组修改命名，返回可传入 files.applyPatch 或 changes.restore 的 id。"</item>
+        <item>"changes.list\t按创建时间倒序列出当前项目的编辑记录"</item>
+        <item>"changes.restore\t检查所有相关文件的修订后一并撤销该记录 返回 revisions，记录此调用实际写入的相对路径和新内容修订，删除为 absent。"</item>
+        <item>"agent.openPanel\t打开当前项目的 Agent 管理页"</item>
+        <item>"agent.start\t在发起项目下创建模型工具会话。session、turn 是调用方生成的去重 ID；tools 是本次委托工具，revisions 可指定起始文件修订"</item>
+        <item>"agent.send\t在同一会话中继续一轮任务，使用独立 turn ID"</item>
+        <item>"agent.events\t按游标读取会话文本、工具记录、状态和用量"</item>
+        <item>"agent.cancel\t取消指定会话的指定轮次"</item>
+        <item>"agent.history\t分页查询当前项目且当前声明允许读取的会话历史"</item>
+        <item>"ai.profiles\t列出设备上的模型配置与公开能力"</item>
+        <item>"ai.capabilities\t查看所选配置的端点、模型能力与附件发送范围"</item>
+        <item>"ai.openSettings\t打开宿主模型配置和请求记录"</item>
+        <item>"ai.generate\t向所选端点发送消息和选定的项目附件，返回可续读的请求 ID"</item>
+        <item>"ai.stream\t逐段接收所选端点的回复，返回可续读的请求 ID"</item>
+        <item>"ai.events\t按游标读取当前项目的回复文本、终态及用量"</item>
+        <item>"ai.cancel\t取消当前项目的模型请求"</item>
+        <item>"apps.list\t列出本用户和其他已解锁资料的可启动应用，包括可见的工作资料和私人空间"</item>
+        <item>"shortcuts.handlePin\t显示当前系统快捷方式固定请求的确认框，返回确认后的放置句柄"</item>
+        <item>"shortcuts.placements\t查询当前配置的快捷方式位置、可用性和实时名称"</item>
+        <item>"shortcuts.placementIcon\t按当前配置中的位置读取系统快捷方式图标，可能包含联系人头像"</item>
+        <item>"shortcuts.openPlacement\t在原 Android 用户资料中打开指定位置的快捷方式"</item>
+        <item>"shortcuts.removePlacement\t从当前配置移除该位置，释放不再使用的系统固定引用"</item>
+        <item>"shortcuts.watch\t前台快捷方式或资料变化通知，可重新查询选定应用入口"</item>
+        <item>"shortcuts.list\t列出所选 Android 资料和应用入口发布的静态、动态和已固定快捷方式，可包含联系人等个性化名称"</item>
+        <item>"shortcuts.launch\t让系统打开指定 Android 资料、应用入口和 ID 对应的快捷方式"</item>
+        <item>"apps.profiles\t查询桌面可见的 Android 资料及工作资料暂停状态，锁定的私人空间从结果中移除"</item>
+        <item>"apps.details\t按 Android 用户资料打开应用详情"</item>
+        <item>"apps.requestUninstall\t打开所选 Android 资料内该应用的系统卸载确认界面，等待系统返回结果"</item>
+        <item>"apps.setNames\t保存当前配置的应用显示名和搜索别名。icon 可指定包、裁切及 ARGB 着色；传空对象清除图标覆盖，省略时保留原覆盖。"</item>
+        <item>"apps.launch\t启动选定用户的应用"</item>
+        <item>"apps.icon\t读取应用图标"</item>
+        <item>"icons.listPacks\t列出当前用户可用的 ADW/Nova 兼容图标包"</item>
+        <item>"iconSets.sources\t列出系统、已安装 APK 和自定义图标来源（system、apk:包名、set:集合名），以及来源之间的替补规则。"</item>
+        <item>"iconSets.setFallback\t设置或移除两个图标来源之间的替补关系。"</item>
+        <item>"iconSets.copy\t复制自定义矢量画稿到指定集合及包名。目标已存在时拒绝覆盖。"</item>
+        <item>"iconSets.move\t原子移动自定义矢量画稿到指定集合及包名。目标已存在时保留原图。"</item>
+        <item>"iconSets.list\t列出当前图标集和配置 ID。"</item>
+        <item>"iconSets.entries\t分页列举图标集中的 Android 包名。"</item>
+        <item>"iconSets.get\t读取一个包的矢量源和修订；未覆盖时返回空对象。"</item>
+        <item>"iconSets.put\t创建或覆盖一个包的矢量图标，集合自动创建。同集合每包一项。108×108 视口，中心直径 66 的圆形安全区。前景必填，可选背景和单色层，各层按顺序绘制 SVG 填充路径 d，颜色 #RRGGBB 或 #AARRGGBB。单色层只取透明度。桌面取图时传入来源 ID。"</item>
+        <item>"iconSets.remove\t删除一个覆盖，删除最后一项时移除集合并回退。"</item>
+        <item>"icons.revisions\t读取指定来源的图标修订。"</item>
+        <item>"fonts.list\t列出系统与导入字体的元数据。"</item>
+        <item>"fonts.read\t按需读取一份导入字体以供桌面使用。"</item>
+        <item>"icons.layers\t批量读取可见应用的图标、可用的自适应图层及资料角标。"</item>
+        <item>"icons.resolve\t按当前资料和指定样式解析应用图标。图标包缺失或无映射时使用系统图标，保留资料徽章。"</item>
+        <item>"manager.open\t打开桌面管理页"</item>
+        <item>"wallpaper.watch\t读取当前配置壁纸快照，同名事件通道提供变更通知"</item>
+        <item>"wallpaper.setMode\t为本配置选择 system、gradient 或先前导入的 photo"</item>
+        <item>"wallpaper.setLocal\t无参数时由用户导入并裁切。传参数时更新本配置原图的归一化中心、1 至 8 倍缩放及黑色遮罩强度"</item>
+        <item>"wallpaper.colors\t返回系统或本地壁纸的配色数组，设备无法提供配色时为空"</item>
+        <item>"wallpaper.openSystemPicker\t打开设备的系统壁纸选择界面"</item>
+        <item>"wallpaper.applyToSystem\t由用户确认并选择主屏、锁屏或两者，返回设置 ID 和系统回报的实际位置"</item>
+        <item>"backups.create\t为当前项目的所有正式配置建立恢复点。personal 含实例、用户文件、业务库和壁纸原图。template 可选 settings、instances、photos 和工作副本附加文件。返回版本和已锁依赖。"</item>
+        <item>"backups.list\t查询当前项目的本机恢复点、配置数量、模式及锁定依赖"</item>
+        <item>"backups.restore\t从当前项目的本机恢复点创建新项目和新配置，返回项目 ID、配置数和待重新绑定的小组件数；同一个 requestId 重试返回同一项目"</item>
+        <item>"display.activeMode\t读取窗口所在屏幕的当前显示模式"</item>
+        <item>"display.supportedModes\t读取当前屏幕支持的显示模式"</item>
+        <item>"display.preferredMode\t读取当前窗口请求的显示模式"</item>
+        <item>"display.setPreferredMode\t指定当前窗口显示模式，0 恢复系统自动选择"</item>
+        <item>"nativeCatalog.list\t列出此 APK 提供的 Dart 包和原生能力"</item>
+        <item>"nativeCatalog.inspect\t按名称查询内置包的接口、平台和许可"</item>
+        <item>"nativeCatalog.check\t核对当前项目锁定的包和原生依赖链"</item>
+        <item>"packages.list\t列出本地库中的包、版本、摘要及能力"</item>
+        <item>"packages.inspect\t查看包元数据、传递依赖入口、原生要求及声明"</item>
+        <item>"packages.import\t通过系统文件选择器导入 Dart 包 ZIP，同名同版本校验内容摘要"</item>
+        <item>"packages.checkout\t将锁定版本的源码复制至当前工作副本内一个新的可编辑目录，返回项目相对路径"</item>
+        <item>"packages.publishLocal\t从当前工作副本内的包目录发布不可变版本，空路径表示项目根目录"</item>
+        <item>"packages.usage\t列出引用指定本地包的项目名称、ID 及锁定版本"</item>
+        <item>"packages.add\t添加本地依赖；preview 只计算差异，expectedPlan 校验提交的计划摘要"</item>
+        <item>"packages.update\t更新指定依赖；preview 只计算差异，expectedPlan 校验提交的计划摘要"</item>
+        <item>"packages.remove\t移除直接依赖；preview 只计算差异，expectedPlan 校验提交的计划摘要"</item>
+        <item>"packages.resolve\t按锁文件重新离线解析；preview 只计算差异，expectedPlan 校验提交的计划摘要"</item>
+        <item>"wallpaper.get\t读取配置所选的壁纸模式和资产 ID"</item>
+        <item>"config.get\t读取当前配置快照。includeWallpaperPath 为 false 时跳过照片渲染，默认兼容旧壳返回可显示的照片路径。 includeRevision 为 true 时返回同一快照的 profile、revision 和 values。"</item>
+        <item>"config.set\t写入当前配置"</item>
+        <item>"sensors.list\t列出可用传感器"</item>
+        <item>"sensors.subscribe\t按类型及 Hz 订阅运动或环境传感器，返回当前引擎的句柄和协商采样周期"</item>
+        <item>"sensors.events\t按游标读取此引擎订阅的近期采样、采样状态和积压丢失数量"</item>
+        <item>"sensors.unsubscribe\t释放当前引擎的传感器句柄，可重复调用"</item>
+        <item>"calendar.listCalendars\t读取可见日历名称和 ID"</item>
+        <item>"calendar.watch\t前台订阅系统日历发生变化的通知"</item>
+        <item>"calendar.readEvents\t按日历和起止毫秒查询重复事件的实际发生时间，可选 title、location、allDay"</item>
+        <item>"contacts.pick\t选择一位联系人并返回项目专属引用"</item>
+        <item>"contacts.openSelected\t打开此项目选定的联系人"</item>
+        <item>"contacts.describeSelected\t读取此项目通过系统选择器选定时保存的显示名；设备未提供时为空对象"</item>
+        <item>"contacts.search\t按名字查找联系人，可选 name、phone 字段"</item>
+        <item>"apps.watch\t应用变化通知"</item>
+        <item>"sensors.accelerometer\t加速度事件"</item>
+        <item>"config.watch\t按修订读取配置字符串快照，可用同名事件通道接收更新通知"</item>
+        <item>"storage.read\t读取当前配置或组件实例的键值及修订"</item>
+        <item>"storage.writeBatch\t在一个事务中写入 JSON 键值并可删除指定键，返回修订"</item>
+        <item>"storage.delete\t删除指定键并返回当前修订"</item>
+        <item>"storage.watch\t修订改变时返回键值快照，同名事件通道提供更新通知"</item>
+        <item>"build.start\t提交离线端侧构建。相同 requestId 和参数可重连同一任务。entry 与项目声明匹配；revision 可固定完整输入摘要。"</item>
+        <item>"build.status\t读取当前项目构建的阶段、输入修订、日志 ID、终态及产物 ID。"</item>
+        <item>"build.cancel\t请求停止编译进程，返回当前状态。进入原子发布后保留完成结果。"</item>
+        <item>"build.events\t读取当前阶段和日志。after 是 UTF-8 字节游标，limit 为 4 到 65536 字节。 afterEvent 为独立的阶段游标，返回 events 与下一次查询的 eventCursor。"</item>
+    </string-array>
+</resources>

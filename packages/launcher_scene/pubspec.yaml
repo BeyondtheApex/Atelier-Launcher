@@ -1,0 +1,15 @@
+name: launcher_scene
+description: Shared launcher interactions for independently authored home surfaces.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: ^3.14.0
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+

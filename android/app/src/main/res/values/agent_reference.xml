@@ -1,0 +1,18 @@
+<resources>
+  <string name="agent_tools_locked">Tools are fixed once this conversation starts</string>
+  <string name="agent_no_tools">No tools available</string>
+  <string name="agent_search_api_key">API key</string>
+  <string name="agent_reference_title">Code reference</string>
+  <string name="agent_reference_builtin">Bundled project reference</string>
+  <string name="agent_reference_version">%1$d files · %2$s</string>
+  <string name="agent_reference_import">Import SQLite file</string>
+  <string name="agent_reference_restore">Restore bundled reference</string>
+  <string name="agent_web_search">Web search</string>
+  <string name="agent_search_endpoint">SearXNG endpoint</string>
+  <string name="agent_search_replace_key">New API key (saved key on device)</string>
+  <string name="agent_search_remove_key">Remove saved key</string>
+  <string name="agent_search_save">Save search settings</string>
+  <string name="agent_tools_saved">Saved</string>
+  <string name="agent_reference_disk_note">Imported database, extracted bundled copy and temporary import files. The compressed asset is counted in the APK.</string>
+  <string name="agent_reference_metrics">Compressed inside APK: %1$s. Queries in this host process: %2$d (%3$d ms total).</string>
+</resources>

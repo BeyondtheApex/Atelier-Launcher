@@ -1,0 +1,67 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <!-- Runtime baseline shared by both APKs. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK"/>
+    <!-- Host declarations required by the preinstalled Android plugins. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>
+    <uses-permission android:name="android.permission.NFC"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" tools:node="replace"/>
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
+    <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+    <uses-feature android:name="android.hardware.location" android:required="false"/>
+    <uses-feature android:name="android.hardware.location.gps" android:required="false"/>
+    <uses-feature android:name="android.hardware.location.network" android:required="false"/>
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false"/>
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false"/>
+    <uses-feature android:name="android.hardware.nfc" android:required="false"/>
+    <uses-feature android:name="android.hardware.wifi" android:required="false"/>
+    <uses-permission android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" tools:node="remove"/>
+    <permission android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" tools:node="remove"/>
+    <queries><package android:name="dev.flutterlauncher.home" /></queries>
+    <application android:label="@string/app_name" android:allowBackup="false">
+        <activity android:name=".RunnerSetupActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <service android:name=".RunnerService" android:exported="true"
+            android:permission="dev.flutterlauncher.home.permission.BIND_RUNNER" />
+        <service android:name=".RunnerVmService" android:exported="true" android:process=":jit"
+            android:permission="dev.flutterlauncher.home.permission.BIND_RUNNER" />
+        <activity android:name=".RunnerJitWindow" android:exported="true" android:process=":jit"
+            android:permission="dev.flutterlauncher.home.permission.BIND_RUNNER"
+            android:taskAffinity="dev.flutterlauncher.runner.jit" android:theme="@style/PreviewWindowTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|density|uiMode" />
+        <activity android:name=".SecondRunnerJitWindow" android:exported="true" android:process=":jit2"
+            android:permission="dev.flutterlauncher.home.permission.BIND_RUNNER"
+            android:taskAffinity="dev.flutterlauncher.runner.jit2" android:theme="@style/PreviewWindowTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|density|uiMode" />
+        <activity android:name=".RunnerAotWindow" android:exported="true" android:process=":aot"
+            android:permission="dev.flutterlauncher.home.permission.BIND_RUNNER"
+            android:taskAffinity="dev.flutterlauncher.runner.aot" android:theme="@style/PreviewWindowTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|density|uiMode" />
+        <activity android:name=".SecondRunnerAotWindow" android:exported="true" android:process=":aot2"
+            android:permission="dev.flutterlauncher.home.permission.BIND_RUNNER"
+            android:taskAffinity="dev.flutterlauncher.runner.aot2" android:theme="@style/PreviewWindowTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|density|uiMode" />
+        <service android:name=".SecondRunnerVmService" android:exported="true" android:process=":jit2"
+            android:permission="dev.flutterlauncher.home.permission.BIND_RUNNER" />
+        <service android:name=".RunnerAotFrameService" android:exported="true" android:process=":aot"
+            android:permission="dev.flutterlauncher.home.permission.BIND_RUNNER" />
+        <service android:name=".SecondRunnerAotFrameService" android:exported="true" android:process=":aot2"
+            android:permission="dev.flutterlauncher.home.permission.BIND_RUNNER" />
+        <service android:name="dev.flutterlauncher.contract.LayerRouter" android:exported="false"/>
+    </application>
+</manifest>

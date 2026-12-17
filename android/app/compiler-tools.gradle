@@ -1,0 +1,222 @@
+import groovy.json.JsonSlurper
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+
+// Build inputs are the SDK-matched, device-tested Flutter compiler artifacts.
+// Keep the compiler and its two target generators out of the desktop startup path.
+def runtimeInputs = rootProject.file('toolchain/runtime')
+def tools = zipTree(new File(runtimeInputs, 'tools.zip'))
+def x64Generator = zipTree(rootProject.file('toolchain/android-x64-gen_snapshot.zip'))
+def generated = layout.buildDirectory.dir('generated/device-compiler')
+def armRuntime = new File(runtimeInputs, 'flutter-android-lab.apk')
+def armFrontend = rootProject.file('toolchain/android-arm64-frontend.zip')
+def armSnapshot = rootProject.file('toolchain/android-arm64-snapshot.zip')
+def x64Runtime = rootProject.file('toolchain/android-x64-qemu.zip')
+def packageLock = rootProject.file('toolchain/qemu-x64.lock.json')
+def libraries = new JsonSlurper().parse(packageLock).collectMany { it.files.values().toList() }.toSet()
+def hashLock = rootProject.file('toolchain/compiler-inputs.sha256')
+def lockedFiles = hashLock.readLines('UTF-8').collectEntries { line ->
+    def (hash, path) = line.split('  ', 2)
+    [(rootProject.file(path)): hash]
+}
+def verified = tasks.register('verifyCompilerInputs') {
+    inputs.files(lockedFiles.keySet(), hashLock, packageLock)
+    def receipt = generated.map { it.file('verified-inputs.sha256') }
+    outputs.file(receipt)
+    doLast {
+        lockedFiles.each { file, expected ->
+            def digest = MessageDigest.getInstance('SHA-256')
+            file.withInputStream { stream ->
+                byte[] buffer = new byte[65536]
+                for (int n; (n = stream.read(buffer)) != -1;) digest.update(buffer, 0, n)
+            }
+            if (digest.digest().encodeHex().toString() != expected)
+                throw new GradleException("Device compiler input checksum mismatch: ${file.name}")
+        }
+        [(armRuntime): 'lib/arm64-v8a/', (x64Runtime): ''].each { archive, prefix ->
+            new ZipFile(archive).withCloseable { zip ->
+                libraries.each { name ->
+                    if (!zip.getEntry(prefix + name))
+                        throw new GradleException("Missing ${prefix}${name} in ${archive.name}")
+                }
+            }
+        }
+        receipt.get().asFile.text = hashLock.getText('UTF-8')
+    }
+}
+def bundle = tasks.register('packageDeviceCompiler', Zip) {
+    dependsOn(verified)
+    destinationDirectory = generated.map { it.dir('assets') }
+    archiveFileName = 'compiler-3.50.1.zip'
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    from(tools) { include 'amd64/**', 'x64/**', 'flutter_patched_sdk*/**' }
+    if (project.path == ':runner') {
+        from(zipTree(rootProject.file('toolchain/dart-execution.zip')))
+        from(x64Generator) { into 'android-x64' }
+    }
+    from(new File(runtimeInputs, 'aliases.json'))
+}
+def local = new Properties()
+rootProject.file('local.properties').withInputStream { local.load(it) }
+def flutterSdk = new File(local.getProperty('flutter.sdk'))
+def l10nSource = rootProject.file('toolchain/gen_l10n.dart.in')
+def l10nDir = layout.buildDirectory.dir('generated/l10n-tool')
+def l10n = tasks.register('compileDeviceLocalizations', Exec) {
+    inputs.files(l10nSource, new File(flutterSdk, 'bin/cache/engine.stamp'),
+            new File(flutterSdk, 'packages/flutter_tools/.dart_tool/package_config.json'))
+    def snapshot = l10nDir.map { it.file('gen_l10n.snapshot') }
+    outputs.file(snapshot)
+    doFirst {
+        def dir = l10nDir.get().asFile
+        dir.mkdirs()
+        def source = new File(dir, 'gen_l10n.dart')
+        source.bytes = l10nSource.bytes
+        def dart = new File(flutterSdk, 'bin/cache/dart-sdk/bin/' +
+                (System.getProperty('os.name').startsWith('Windows') ? 'dart.exe' : 'dart'))
+        commandLine dart, 'compile', 'aot-snapshot', '--target-os=linux', '--target-arch=x64',
+                '--packages=' + new File(flutterSdk, 'packages/flutter_tools/.dart_tool/package_config.json'),
+                '-o', snapshot.get().asFile, source
+    }
+}
+bundle.configure {
+    dependsOn(l10n)
+    from(l10nDir) { include 'gen_l10n.snapshot' }
+}
+def hostEngine = new File(flutterSdk, 'bin/cache/engine.stamp').text.trim()
+if (project.path == ':runner') {
+    dependencies.add('implementation', "io.flutter:flutter_embedding_release:1.0.0-${hostEngine}")
+}
+if (hostEngine != '4d35714800b9266b6693a58e1225ecd7e9e45ed7') {
+    throw new GradleException("Android compiler inputs require Flutter 3.50.1; configured engine: " + hostEngine)
+}
+// Bump the layout version when changing how compiler inputs are installed or invoked.
+def compilerInputs = lockedFiles.findAll { file, digest -> file.name != 'compiler-notices.zip' }
+        .collect { file, digest -> "${file.name} ${digest}" }.sort().join('\n')
+def compilerId = MessageDigest.getInstance('SHA-256')
+        .digest(("compiler-layout-v1\n" + compilerInputs).getBytes('UTF-8')).encodeHex().toString()
+// Installing a new generator must not invalidate deployed AOT builds from the same engine.
+def localizationId = MessageDigest.getInstance('SHA-256').digest(l10nSource.bytes).encodeHex().toString()
+android.defaultConfig.buildConfigField('String', 'LOCALIZATION_COMPILER_ID', '"' + localizationId + '"')
+android.buildFeatures.buildConfig = true
+android.defaultConfig.buildConfigField('String', 'DEVICE_COMPILER_ID', '"' + compilerId + '"')
+android.defaultConfig.buildConfigField('String', 'FLUTTER_ENGINE_REVISION', '"' + hostEngine + '"')
+def natives = tasks.register('prepareCompilerLibraries', Sync) {
+    dependsOn(verified)
+    into generated.map { it.dir('jni') }
+    if (project.path == ':runner') from(zipTree(armRuntime)) {
+        include libraries.collect { "lib/arm64-v8a/${it}".toString() }
+        eachFile { it.path = "arm64-v8a/${it.name}" }
+        includeEmptyDirs = false
+    }
+    if (project.path == ':runner') {
+        from(zipTree(armSnapshot)) {
+            include 'libdart_gen_snapshot.so'
+            into 'arm64-v8a'
+        }
+        from(zipTree(armFrontend)) {
+            include '*.so'
+            into 'arm64-v8a'
+        }
+        doFirst {
+            if (MessageDigest.getInstance('SHA-256').digest(armSnapshot.bytes).encodeHex().toString() !=
+                    '3f9ad0f9adfb9c1125a6ea207d7871907ae6f150c836b9b5eb7034e5a6a426b4')
+                throw new GradleException('Android ARM64 snapshot generator checksum mismatch')
+            if (MessageDigest.getInstance('SHA-256').digest(armFrontend.bytes).encodeHex().toString() !=
+                    '248405dee3e5767cdabca53cef4203d7bc700f8c9c0c8356dae6b852642b5626')
+                throw new GradleException('Android ARM64 preview frontend checksum mismatch')
+        }
+        ['android-x64-release': 'x86_64', 'android-arm64-release': 'arm64-v8a'].each { platform, abi ->
+            from(zipTree(new File(flutterSdk, "bin/cache/artifacts/engine/${platform}/flutter.jar"))) {
+                include "lib/${abi}/libflutter.so"
+                eachFile { it.path = "${abi}/libflutter.so" }
+                includeEmptyDirs = false
+            }
+        }
+    }
+    def previewDirectory = providers.gradleProperty('previewEngineDir').getOrElse('../build/dual-apk/preview-engines')
+    ['x64': 'x86_64', 'arm64': 'arm64-v8a'].each { cpu, abi ->
+        def library = new File(rootProject.file(previewDirectory), "${abi}/libflutter_preview.so")
+        def receipt = new File(library.parentFile, 'build.json')
+        def patch = rootProject.file('toolchain/vm-service-unix.patch')
+        inputs.files(library, receipt, patch)
+        from(library) { into abi }
+        doFirst {
+            if (!receipt.isFile() || !library.isFile())
+                throw new GradleException("Provide both preview engines using -PpreviewEngineDir. Missing ${abi} in ${previewDirectory}")
+            def info = new JsonSlurper().parse(receipt)
+            def sha = { input -> MessageDigest.getInstance('SHA-256').digest(input.bytes).encodeHex().toString() }
+            if (info.engine != hostEngine || info.dart != 'fa8c1270c374c1346931583a17c3b7f278d3822d' ||
+                    !info.gn.contains("--android-cpu=${cpu}".toString()) || info.library != sha(library) || info.patch != sha(patch))
+                throw new GradleException("Preview engine build receipt mismatch: ${abi}")
+        }
+    }
+    if (project.path == ':runner') from(zipTree(x64Runtime)) {
+        into 'x86_64'
+        rename 'libqemux64.so', 'libqemu_x64host.so'
+    }
+}
+def pubDir = layout.buildDirectory.dir('generated/offline-pub')
+def pubBundle = tasks.register('bundleOfflinePub', Sync) {
+    dependsOn(verified)
+    into pubDir
+    if (project.path == ':runner') from(rootProject.file('toolchain/offline-pub.zip'))
+    if (project.path == ':runner') from(zipTree(armFrontend)) { include 'LICENSE'; into 'native-frontend' }
+    from(rootProject.file('toolchain/compiler-notices.zip'))
+}
+android.sourceSets.main.assets.srcDir(pubDir.get().asFile)
+tasks.named('preBuild').configure { dependsOn(pubBundle) }
+def fontsDir = layout.buildDirectory.dir('generated/runtime-fonts')
+def fonts = tasks.register('prepareRuntimeFonts', Sync) {
+    into fontsDir
+    from(new File(flutterSdk, 'bin/cache/artifacts/material_fonts')) {
+        include 'materialicons-regular.otf', 'materialicons_license.txt'
+        into 'shell-fonts'
+    }
+}
+if (project.path == ':runner') {
+    // These Flutter framework shaders are common to all projects, including existing cached builds.
+    def host = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+    def platform = host.startsWith('windows') ? 'windows' : host.startsWith('mac') ? 'darwin' : 'linux'
+    def engineTools = new File(flutterSdk, "bin/cache/artifacts/engine/${platform}-x64")
+    def impellerc = new File(engineTools, platform == 'windows' ? 'impellerc.exe' : 'impellerc')
+    def shaderLib = new File(engineTools, 'shader_lib')
+    def shaderSource = new File(flutterSdk, 'packages/flutter/lib/src/material/shaders')
+    def shaderAssets = layout.buildDirectory.dir('generated/runner-shaders')
+    ['stretch_effect', 'ink_sparkle'].each { name ->
+        def shaderTask = tasks.register("compileFrameworkShader_${name}", Exec) {
+            def input = new File(shaderSource, name + '.frag')
+            def output = shaderAssets.get().file("flutter_assets/shaders/${name}.frag").asFile
+            inputs.files(input, impellerc, shaderLib)
+            outputs.file(output)
+            doFirst {
+                output.parentFile.mkdirs()
+                commandLine impellerc, '--sksl', '--runtime-stage-gles', '--runtime-stage-gles3',
+                        '--runtime-stage-vulkan', '--iplr', "--sl=$output", "--spirv=$temporaryDir/${name}.spirv",
+                        "--input=$input", '--input-type=frag', "--include=$shaderSource", "--include=$shaderLib"
+            }
+        }
+        tasks.named('preBuild').configure { dependsOn(shaderTask) }
+    }
+    android.sourceSets.main.assets.srcDir(shaderAssets.get().asFile)
+    def seedDir = layout.buildDirectory.dir('generated/preview-seed-assets')
+    def seed = tasks.register('compileBundledPreviewSeed', Exec) {
+        dependsOn('generatePortablePluginIndex', 'bundleBuiltinProject')
+        def script = rootProject.file('toolchain/build_preview_seed.py')
+        def sources = layout.buildDirectory.file('generated/shell-assets/default-project.zip')
+        def plugins = layout.buildDirectory.file('generated/jit-plugin-list.json')
+        inputs.files(script, sources, plugins, new File(flutterSdk, 'bin/cache/engine.stamp'))
+        outputs.dir(seedDir)
+        doFirst {
+            commandLine(System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3',
+                script, flutterSdk, sources.get().asFile, plugins.get().asFile,
+                new File(seedDir.get().asFile, 'preview-seed'))
+        }
+    }
+    android.sourceSets.main.assets.srcDir(seedDir.get().asFile)
+    tasks.named('preBuild').configure { dependsOn(seed) }
+    android.sourceSets.main.assets.srcDir(fontsDir.get().asFile)
+    android.sourceSets.main.assets.srcDir(generated.get().dir('assets').asFile)
+    android.sourceSets.main.jniLibs.srcDir(generated.get().dir('jni').asFile)
+    tasks.named('preBuild').configure { dependsOn(bundle, natives, fonts) }
+}

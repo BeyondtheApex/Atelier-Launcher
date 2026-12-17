@@ -1,0 +1,17 @@
+import groovy.json.JsonSlurper
+
+plugins { id 'com.android.library' }
+
+// Vendored Android plugin implementations are compiled once and packaged into both engines.
+def pluginRoot = rootProject.file('toolchain/plugins')
+def entries = new JsonSlurper().parse(new File(pluginRoot, 'registry.json'))
+android {
+    namespace 'dev.flutterlauncher.linked'
+    compileSdk 37
+    defaultConfig { minSdk 26 }
+    sourceSets.main.java.srcDirs += entries.collect { new File(pluginRoot, it.name + '/android/src/main/java') }
+}
+def sdk = new Properties()
+rootProject.file('local.properties').withInputStream { sdk.load(it) }
+def engine = new File(sdk.getProperty('flutter.sdk'), 'bin/cache/engine.stamp').text.trim()
+dependencies { compileOnly "io.flutter:flutter_embedding_release:1.0.0-${engine}" }

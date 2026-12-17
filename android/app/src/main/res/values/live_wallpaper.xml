@@ -1,0 +1,21 @@
+<resources>
+    <string name="live_wallpaper">Flutter live wallpaper</string>
+    <string name="publish_wallpaper">Set as live wallpaper</string>
+    <string name="open_wallpaper">Open system wallpaper preview</string>
+    <string name="previous_wallpaper">Previous live wallpaper</string>
+    <string name="tab_desktop">Desktop</string>
+    <string name="tab_wallpaper">Wallpaper</string>
+    <string name="layer_show">Show</string>
+    <string name="layer_add">Add project</string>
+    <string name="layer_running">Running</string>
+    <string name="layer_hidden">Hidden</string>
+    <string name="layer_empty">Not loaded</string>
+    <string name="paper_confirm">This AOT version will run as your wallpaper with the main app’s permissions.</string>
+    <string name="no_target_build">No compatible builds</string>
+    <string name="layer_finish">Finish %1$s preview?</string>
+    <string name="layer_loading">Preparing</string>
+    <string name="layer_failed">Preview failed</string>
+    <string name="paper_preview">Preview wallpaper alone</string>
+    <string name="playback_access">Launcher music controls</string>
+    <string name="folio_wallpaper">Through the Blossoms · 01B</string>
+</resources>

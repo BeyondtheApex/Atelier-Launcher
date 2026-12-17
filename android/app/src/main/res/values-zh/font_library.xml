@@ -1,0 +1,9 @@
+<resources>
+    <string name="font_manager">字体管理</string>
+    <string name="font_system">系统字体</string>
+    <string name="font_import">导入 TTF 或 OTF 字体</string>
+    <string name="font_invalid">请选择有效的 TTF 或 OTF 字体文件。</string>
+    <string name="font_remove_message">删除这个导入文件？正在使用它的内置桌面刷新后将使用系统字体。</string>
+    <string name="resource_fonts">导入字体 · %1$d 个文件 · 实占 %2$s</string>
+    <string name="resource_font_basis">字体文件已计入磁盘总量。Flutter 已加载字体的内存计入所属进程 PSS。系统字体不占用字体库磁盘空间。</string>
+</resources>

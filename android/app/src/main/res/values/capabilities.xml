@@ -1,0 +1,188 @@
+<resources>
+    <string-array name="capability_descriptions">
+        <item>"dart.capture\tCapture a frame from this rendering experiment."</item>
+        <item>"dart.reload\tHot reload this rendering experiment."</item>
+        <item>"dart.list\tList my background Dart processes and available capacity."</item>
+        <item>"dart.start\tRun a Dart file or source program in the companion workspace."</item>
+        <item>"dart.read\tRead output, errors and exit status from this Dart run."</item>
+        <item>"dart.input\tSend input to this Dart run."</item>
+        <item>"dart.cancel\tStop this Dart run and release its session."</item>
+        <item>"haptics.capabilities\tRead available vibration feedback and system preferences."</item>
+        <item>"haptics.feedback\tRequest standard Android touch feedback in the current window."</item>
+        <item>"haptics.play\tPlay a vibration pattern with segment durations, amplitudes and an optional repeat point."</item>
+        <item>"haptics.playPredefined\tPlay a predefined Android vibration effect."</item>
+        <item>"haptics.cancel\tStop vibration for this engine’s playback handle."</item>
+        <item>"assets.import\tImport a user-selected file and record a reference for this profile or widget."</item>
+        <item>"assets.list\tList assets available in this scope."</item>
+        <item>"assets.open\tRead bytes from an asset referenced by this scope."</item>
+        <item>"assets.remove\tRemove an asset reference and allow unused originals to be reclaimed."</item>
+        <item>"storage.usage\tInspect file, database, wallpaper, backup, source, build and cache usage."</item>
+        <item>"storage.clearCache\tClear rebuildable caches and unused assets."</item>
+        <item>"storage.openDatabase\tOpen a SQLite database for this profile and widget instance."</item>
+        <item>"storage.query\tRun a parameterized read-only SQL query and return a page of results."</item>
+        <item>"storage.transaction\tRun parameterized SQL statements and schema upgrades in a transaction."</item>
+        <item>"storage.closeDatabase\tRelease this engine’s database handle."</item>
+        <item>"projects.remove\tAsk the user to choose and delete an unused project."</item>
+        <item>"projects.create\tCreate an offline Dart project after user confirmation."</item>
+        <item>"projects.clone\tCopy the project source and locked dependencies to a new project."</item>
+        <item>"projects.list\tList this project or other projects selected by the user."</item>
+        <item>"projects.describe\tRead the selected project’s entry point, capabilities and AOT builds."</item>
+        <item>"projects.inspectArchive\tInspect a user-selected archive and its dependencies and declarations."</item>
+        <item>"projects.import\tImport a user-selected archive after native review."</item>
+        <item>"projects.replace\tReplace project source after reviewing the archive and new capabilities."</item>
+        <item>"projects.export\tExport project source, assets and locked dependencies to a selected file."</item>
+        <item>"profiles.list\tList this project’s profiles and stable identifiers."</item>
+        <item>"profiles.create\tCreate an empty desktop profile for this project."</item>
+        <item>"profiles.clone\tCopy profile settings to an independent profile and widget layout."</item>
+        <item>"profiles.remove\tRemove an unused profile."</item>
+        <item>"profiles.select\tRequest a profile switch through the manager."</item>
+        <item>"home.status\tRead the current Android Home role and available selection action."</item>
+        <item>"home.requestRole\tOpen the system default launcher picker."</item>
+        <item>"preview.start\tRequest a JIT workspace preview or a specific AOT build through the manager."</item>
+        <item>"preview.restart\tRequest a restart of the project’s current preview."</item>
+        <item>"preview.stop\tRequest that the project’s preview be stopped."</item>
+        <item>"runtime.activate\tRequest activation of a project’s AOT build as the desktop."</item>
+        <item>"runtime.rollback\tRequest a return to the previous desktop."</item>
+        <item>"runtime.current\tRead the active runtime version and profile."</item>
+        <item>"runtime.lifecycle\tRead runtime lifecycle events."</item>
+        <item>"host.info\tRead host and engine information."</item>
+        <item>"host.capabilities\tList host capabilities."</item>
+        <item>"host.describe\tInspect a host operation and its contract."</item>
+        <item>"tools.list\tList available tools."</item>
+        <item>"tools.describe\tInspect a tool’s input and output schema."</item>
+        <item>"tools.invoke\tInvoke a declared host tool."</item>
+        <item>"access.declarations\tRead the project’s declared capabilities and their sources."</item>
+        <item>"access.status\tCheck capability and Android permission status."</item>
+        <item>"access.request\tRequest Android permission for a declared capability."</item>
+        <item>"access.openSettings\tOpen system settings to manage access."</item>
+        <item>"access.history\tRead recent sensitive access records."</item>
+        <item>"widgets.providers\tList available Android widget providers."</item>
+        <item>"widgets.list\tList widget placements for this profile."</item>
+        <item>"widgets.bind\tAsk Android to bind a widget to this profile."</item>
+        <item>"widgets.configure\tOpen the system widget configuration screen."</item>
+        <item>"widgets.attachView\tAttach a native widget view to the desktop."</item>
+        <item>"widgets.release\tRelease a widget placement and binding."</item>
+        <item>"widgets.watch\tWatch for widget changes."</item>
+        <item>"widgets.move\tMove a widget in the profile layout."</item>
+        <item>"widgets.resize\tResize a widget placement."</item>
+        <item>"workspace.locations\tList available workspace locations."</item>
+        <item>"workspace.export\tExport workspace data to a user-selected file."</item>
+        <item>"logs.read\tRead a page of project logs."</item>
+        <item>"logs.follow\tFollow new project log entries."</item>
+        <item>"logs.export\tExport project logs."</item>
+        <item>"preview.current\tRead the current project preview and loaded revision."</item>
+        <item>"metrics.frames\tRead frame timings."</item>
+        <item>"metrics.startup\tRead startup timings."</item>
+        <item>"metrics.apiCalls\tRead host API usage metrics."</item>
+        <item>"metrics.subscriptions\tRead active subscription metrics."</item>
+        <item>"preview.frameStats\tRead frame timings from the current preview."</item>
+        <item>"debug.connection\tRead the preview debugging connection details."</item>
+        <item>"debug.close\tClose the preview debugging connection."</item>
+        <item>"preview.capture\tCapture the current preview."</item>
+        <item>"preview.reload\tHot reload verified Dart revisions into the current preview."</item>
+        <item>"diagnostics.read\tRead preview and compiler diagnostics."</item>
+        <item>"files.read\tRead a workspace file and its revision."</item>
+        <item>"files.list\tList workspace files and folders."</item>
+        <item>"files.search\tSearch text in the workspace."</item>
+        <item>"files.applyPatch\tApply a revision-checked patch to workspace files."</item>
+        <item>"files.diff\tCompare workspace changes."</item>
+        <item>"changes.checkpoint\tCreate a workspace checkpoint."</item>
+        <item>"changes.list\tList workspace changes and checkpoints."</item>
+        <item>"changes.restore\tRestore files from a workspace change."</item>
+        <item>"agent.openPanel\tOpen the native Agent panel."</item>
+        <item>"agent.start\tStart an Agent session for this project."</item>
+        <item>"agent.send\tSend a message to an Agent session."</item>
+        <item>"agent.events\tRead Agent session events."</item>
+        <item>"agent.cancel\tCancel the current Agent turn."</item>
+        <item>"agent.history\tRead the project’s Agent conversation history."</item>
+        <item>"ai.profiles\tList configured model profiles."</item>
+        <item>"ai.capabilities\tInspect model capabilities and limits."</item>
+        <item>"ai.openSettings\tOpen model configuration."</item>
+        <item>"ai.generate\tRequest a model response."</item>
+        <item>"ai.stream\tStream a model response."</item>
+        <item>"ai.events\tRead streamed model events."</item>
+        <item>"ai.cancel\tCancel a model request."</item>
+        <item>"apps.list\tList launchable apps and activities."</item>
+        <item>"shortcuts.handlePin\tAsk the user to accept a pending shortcut pin request."</item>
+        <item>"shortcuts.placements\tList pinned shortcut placements."</item>
+        <item>"shortcuts.placementIcon\tRead a pinned shortcut icon."</item>
+        <item>"shortcuts.openPlacement\tLaunch a pinned shortcut."</item>
+        <item>"shortcuts.removePlacement\tRemove a shortcut placement."</item>
+        <item>"shortcuts.watch\tWatch for shortcut changes."</item>
+        <item>"shortcuts.list\tList shortcuts for a launchable activity."</item>
+        <item>"shortcuts.launch\tLaunch an app shortcut."</item>
+        <item>"apps.profiles\tList accessible Android app profiles."</item>
+        <item>"apps.details\tOpen the system app information page."</item>
+        <item>"apps.requestUninstall\tAsk Android to uninstall the selected app."</item>
+        <item>"apps.setNames\tSave a display name and search aliases."</item>
+        <item>"apps.launch\tLaunch an app activity in its Android profile."</item>
+        <item>"apps.icon\tRead an app icon."</item>
+        <item>"icons.listPacks\tList installed icon packs."</item>
+        <item>"iconSets.sources\tList installed and custom icon sources and their routing rules."</item>
+        <item>"iconSets.setFallback\tSet or clear a fallback between two icon sources."</item>
+        <item>"iconSets.copy\tCopy vector artwork to a free package slot in a set."</item>
+        <item>"iconSets.move\tMove vector artwork to a free package slot in a set atomically."</item>
+        <item>"iconSets.list\tList vector icon sets."</item>
+        <item>"iconSets.entries\tList packages in a vector icon set."</item>
+        <item>"iconSets.get\tRead the vector artwork for a package."</item>
+        <item>"iconSets.put\tSave layered SVG paths for a package in a named set."</item>
+        <item>"iconSets.remove\tRemove one package override."</item>
+        <item>"icons.revisions\tRead revisions of explicitly requested icon sources."</item>
+        <item>"fonts.list\tList system and imported fonts without loading their contents."</item>
+        <item>"fonts.read\tRead one imported font for use by the desktop."</item>
+        <item>"icons.layers\tRead app icons, adaptive layers and profile badges in bounded batches."</item>
+        <item>"icons.resolve\tResolve an app icon and its overrides."</item>
+        <item>"manager.open\tOpen desktop management."</item>
+        <item>"wallpaper.watch\tWatch for wallpaper changes."</item>
+        <item>"wallpaper.setMode\tSet the profile’s wallpaper mode."</item>
+        <item>"wallpaper.setLocal\tChoose a local wallpaper image."</item>
+        <item>"wallpaper.colors\tRead wallpaper colors."</item>
+        <item>"wallpaper.openSystemPicker\tOpen the Android wallpaper picker."</item>
+        <item>"wallpaper.applyToSystem\tAsk to publish a wallpaper to Android."</item>
+        <item>"backups.create\tCreate a restore point or shared template."</item>
+        <item>"backups.list\tList project backups."</item>
+        <item>"backups.restore\tRestore a project backup after review."</item>
+        <item>"display.activeMode\tRead the current display mode."</item>
+        <item>"display.supportedModes\tList display modes supported by the device."</item>
+        <item>"display.preferredMode\tRead the preferred display mode."</item>
+        <item>"display.setPreferredMode\tRequest a preferred display mode."</item>
+        <item>"nativeCatalog.list\tList Dart packages and native capabilities bundled with this APK."</item>
+        <item>"nativeCatalog.inspect\tInspect a bundled package’s interface, platform support and licenses."</item>
+        <item>"nativeCatalog.check\tCheck locked project dependencies against the native catalog."</item>
+        <item>"packages.list\tList local package versions, digests and capabilities."</item>
+        <item>"packages.inspect\tInspect package metadata, dependencies and native requirements."</item>
+        <item>"packages.import\tImport a selected Dart package ZIP and verify its content digest."</item>
+        <item>"packages.checkout\tCopy package source into a new editable workspace folder."</item>
+        <item>"packages.publishLocal\tPublish an immutable version of a workspace package."</item>
+        <item>"packages.usage\tList projects using a local package version."</item>
+        <item>"packages.add\tPlan or apply a direct dependency addition."</item>
+        <item>"packages.update\tPlan or apply a dependency update."</item>
+        <item>"packages.remove\tPlan or apply removal of a direct dependency."</item>
+        <item>"packages.resolve\tResolve dependencies offline using the project lockfile."</item>
+        <item>"wallpaper.get\tRead the wallpaper mode and asset ID."</item>
+        <item>"config.get\tRead current profile settings and optionally the revision and wallpaper path."</item>
+        <item>"config.set\tWrite profile settings."</item>
+        <item>"sensors.list\tList available sensors."</item>
+        <item>"sensors.subscribe\tSubscribe to a motion or environmental sensor at a requested rate."</item>
+        <item>"sensors.events\tRead recent sensor samples, status and dropped sample counts."</item>
+        <item>"sensors.unsubscribe\tRelease this engine’s sensor subscription."</item>
+        <item>"calendar.listCalendars\tRead visible calendar names and IDs."</item>
+        <item>"calendar.watch\tWatch for calendar changes while in the foreground."</item>
+        <item>"calendar.readEvents\tRead calendar event occurrences for a chosen calendar and time range."</item>
+        <item>"contacts.pick\tSelect a contact and return a project-scoped reference."</item>
+        <item>"contacts.openSelected\tOpen the selected contact."</item>
+        <item>"contacts.describeSelected\tRead the saved display name for a selected contact."</item>
+        <item>"contacts.search\tSearch contacts by name, optionally including phone numbers."</item>
+        <item>"apps.watch\tWatch for app directory changes."</item>
+        <item>"sensors.accelerometer\tReceive accelerometer readings."</item>
+        <item>"config.watch\tObserve profile configuration revisions."</item>
+        <item>"storage.read\tRead profile or widget key-value data and its revision."</item>
+        <item>"storage.writeBatch\tWrite and delete JSON values in one transaction."</item>
+        <item>"storage.delete\tDelete a key and return the current revision."</item>
+        <item>"storage.watch\tWatch for changes to scoped key-value data."</item>
+        <item>"build.start\tSubmit or reconnect to an offline device build."</item>
+        <item>"build.status\tRead build stage, source revision, logs and artifact status."</item>
+        <item>"build.cancel\tRequest cancellation of a build."</item>
+        <item>"build.events\tRead build events and paginated compiler output."</item>
+    </string-array>
+</resources>

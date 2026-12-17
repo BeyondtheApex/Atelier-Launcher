@@ -1,0 +1,213 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Runtime baseline shared by both APKs. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"/>
+    <!-- Optional, for user-enabled remote preview launches while the launcher is backgrounded. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <!-- Host declarations required by the preinstalled Android plugins. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>
+    <uses-permission android:name="android.permission.NFC"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" tools:node="replace"/>
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false"/>
+    <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+    <uses-feature android:name="android.hardware.location" android:required="false"/>
+    <uses-feature android:name="android.hardware.location.gps" android:required="false"/>
+    <uses-feature android:name="android.hardware.location.network" android:required="false"/>
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false"/>
+    <uses-feature android:name="android.hardware.bluetooth_le" android:required="false"/>
+    <uses-feature android:name="android.hardware.nfc" android:required="false"/>
+    <uses-feature android:name="android.hardware.wifi" android:required="false"/>
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.SET_WALLPAPER"/>
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES"/>
+    <uses-permission android:name="android.permission.ACCESS_HIDDEN_PROFILES"/>
+    <uses-permission android:name="android.permission.READ_CALENDAR"/>
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION"/>
+    <uses-permission android:name="android.permission.health.READ_STEPS"/>
+    <uses-permission android:name="android.permission.health.READ_DISTANCE"/>
+    <uses-feature android:name="android.hardware.sensor.stepcounter" android:required="false"/>
+    <uses-permission android:name="android.permission.READ_CONTACTS"/>
+    <permission android:name="dev.flutterlauncher.home.permission.STORAGE_EVENTS" android:protectionLevel="signature"/>
+    <uses-permission android:name="dev.flutterlauncher.home.permission.STORAGE_EVENTS"/>
+    <permission android:name="dev.flutterlauncher.home.permission.BIND_RUNNER" android:protectionLevel="signature"/>
+    <uses-permission android:name="dev.flutterlauncher.home.permission.BIND_RUNNER"/>
+    <!-- Declared by the widget host. Ordinary installs use Android's bind-consent activity. -->
+    <uses-permission android:name="android.permission.BIND_APPWIDGET" tools:ignore="ProtectedPermissions"/>
+    <queries>
+        <package android:name="dev.flutterlauncher.runner"/>
+        <intent><action android:name="org.adw.launcher.THEMES"/></intent>
+        <intent><action android:name="com.novalauncher.THEME"/></intent>
+        <intent><action android:name="android.intent.action.DELETE"/><data android:scheme="package"/></intent>
+        <intent><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN"/>
+            <category android:name="android.intent.category.LAUNCHER"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT"/>
+            <data android:mimeType="text/plain"/>
+        </intent>
+    </queries>
+    <application android:name=".LauncherApplication" android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config" android:supportsRtl="true"
+        android:icon="@mipmap/ic_launcher" android:allowBackup="false" android:networkSecurityConfig="@xml/network_security">
+        <provider android:name=".PreviewLayers" android:authorities="dev.flutterlauncher.home.layers" android:exported="false"/>
+        <service android:name=".PlaybackAccess" android:exported="false"
+            android:label="@string/playback_access" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
+            <meta-data android:name="android.service.notification.default_filter_types" android:value="0"/>
+        </service>
+        <service android:name=".FolioWallpaperService" android:exported="true" android:process=":folio_wallpaper"
+            android:label="@string/folio_wallpaper" android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter><action android:name="android.service.wallpaper.WallpaperService"/></intent-filter>
+            <meta-data android:name="android.service.wallpaper" android:resource="@xml/folio_wallpaper"/>
+        </service>
+        <service android:name=".FlutterWallpaperService" android:exported="true" android:process=":wallpaper"
+            android:label="@string/live_wallpaper" android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter><action android:name="android.service.wallpaper.WallpaperService"/></intent-filter>
+            <meta-data android:name="android.service.wallpaper" android:resource="@xml/flutter_wallpaper"/>
+        </service>
+        <activity android:name=".HealthUsageActivity" android:exported="false"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"/>
+        <activity-alias android:name=".HealthPermissionUsage"
+            android:targetActivity=".HealthUsageActivity"
+            android:exported="true" android:permission="android.permission.START_VIEW_PERMISSION_USAGE">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE"/>
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS"/>
+            </intent-filter>
+        </activity-alias>
+        <activity android:name=".HomeActivity" android:process=":desktop"
+            android:exported="true" android:launchMode="singleTask"
+            android:taskAffinity="dev.flutterlauncher.home.desktop"
+            android:excludeFromRecents="true" android:screenOrientation="portrait"
+            android:theme="@style/LaunchTheme"
+            android:configChanges="assetsPaths|orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true" android:windowSoftInputMode="adjustResize">
+            <meta-data android:name="io.flutter.embedding.android.NormalTheme" android:resource="@style/NormalTheme"/>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.HOME"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </activity>
+        <activity android:name=".RecoveryActivity" android:exported="false" android:noHistory="true"
+            android:theme="@style/ManagementTheme"/>
+        <activity android:name=".PinRequestActivity" android:exported="true" android:process=":desktop"
+            android:permission="android.permission.BIND_APPWIDGET" android:excludeFromRecents="true"
+            android:taskAffinity="dev.flutterlauncher.home.pin" android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.content.pm.action.CONFIRM_PIN_APPWIDGET"/>
+                <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </activity>
+        <activity android:name=".JitPreparationActivity" android:label="@string/ui_preparing_jit_preview" android:taskAffinity="dev.flutterlauncher.home.preview_jit"
+            android:exported="false" android:process=":preview_jit"
+            android:theme="@style/ManagementTheme" android:screenOrientation="portrait"
+            android:configChanges="assetsPaths|orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"/>
+        <activity android:name=".SecondAotSystemActivity" android:exported="false" android:process=":preview_aot2"
+            android:theme="@style/ManagementTheme"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|fontScale|uiMode|density|locale|layoutDirection"/>
+        <activity android:name=".AotSystemActivity" android:exported="false" android:process=":preview_aot"
+            android:theme="@style/ManagementTheme"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|fontScale|uiMode|density|locale|layoutDirection"/>
+        <activity android:name=".SecondJitSystemActivity" android:exported="false" android:process=":preview_jit2"
+            android:theme="@style/ManagementTheme"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|fontScale|uiMode|density|locale|layoutDirection"/>
+        <activity android:name=".JitSystemActivity" android:exported="false" android:process=":preview_jit"
+            android:theme="@style/ManagementTheme"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|fontScale|uiMode|density|locale|layoutDirection"/>
+        <activity android:name=".AotPreviewActivity" android:taskAffinity="dev.flutterlauncher.home.preview_aot" android:exported="false" android:process=":preview_aot"
+            android:theme="@style/NormalTheme" android:screenOrientation="portrait"
+            android:hardwareAccelerated="true" android:windowSoftInputMode="adjustResize"
+            android:configChanges="assetsPaths|orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"/>
+        <activity android:name=".RunnerToolsActivity" android:exported="false" android:process=":preview_jit"
+            android:theme="@style/PreviewOverlayTheme" />
+        <activity android:name=".SecondRunnerToolsActivity" android:exported="false" android:process=":preview_jit2"
+            android:theme="@style/PreviewOverlayTheme" />
+        <activity android:name=".SecondJitPreparationActivity" android:label="@string/ui_preparing_jit_preview" android:taskAffinity="dev.flutterlauncher.home.preview_jit2"
+            android:exported="false" android:process=":preview_jit2"
+            android:theme="@style/ManagementTheme" android:screenOrientation="portrait"
+            android:configChanges="assetsPaths|orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"/>
+        <activity android:name=".SecondAotPreviewActivity" android:taskAffinity="dev.flutterlauncher.home.preview_aot2" android:exported="false" android:process=":preview_aot2"
+            android:theme="@style/NormalTheme" android:screenOrientation="portrait"
+            android:hardwareAccelerated="true" android:windowSoftInputMode="adjustResize"
+            android:configChanges="assetsPaths|orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"/>
+        <activity android:name=".AppearanceActivity" android:theme="@style/ManagementTheme" android:exported="false" android:label="@string/studio_appearance"/>
+        <activity android:name=".FontManagerActivity" android:label="@string/font_manager" android:theme="@style/ManagementTheme" android:exported="false"/>
+        <activity android:name=".IconManagerActivity" android:label="@string/icons_manager" android:theme="@style/ManagementTheme" android:exported="false"/>
+        <activity android:name=".LauncherLinkActivity" android:theme="@style/ManagementTheme" android:exported="false"/>
+        <service android:name=".LauncherLinkService" android:exported="false" android:foregroundServiceType="connectedDevice"/>
+        <activity android:name=".BackgroundProcessesActivity" android:theme="@style/ManagementTheme" android:exported="false"/>
+        <activity android:name=".ResourcesActivity" android:theme="@style/ManagementTheme" android:exported="false"/>
+        <provider android:name=".HapticProvider" android:authorities="dev.flutterlauncher.home.haptics" android:exported="false"/>
+        <provider android:name=".PreviewProvider" android:authorities="dev.flutterlauncher.home.preview"
+            android:process=":preview_jit" android:exported="false"/>
+        <provider android:name=".SecondPreviewProvider" android:authorities="dev.flutterlauncher.home.preview2"
+            android:process=":preview_jit2" android:exported="false"/>
+        <provider android:name=".PreviewWindowProvider" android:authorities="dev.flutterlauncher.home.window"
+            android:process=":preview_jit" android:exported="false" android:grantUriPermissions="true"/>
+        <provider android:name=".SecondPreviewWindowProvider" android:authorities="dev.flutterlauncher.home.window2"
+            android:process=":preview_jit2" android:exported="false" android:grantUriPermissions="true"/>
+        <activity android:name=".SecondAotToolsActivity" android:exported="false" android:process=":preview_aot2"
+            android:theme="@style/PreviewOverlayTheme" />
+        <provider android:name=".SecondAotWindowProvider" android:authorities="dev.flutterlauncher.home.aotwindow2"
+            android:process=":preview_aot2" android:exported="false" android:grantUriPermissions="true"/>
+        <activity android:name=".AotToolsActivity" android:exported="false" android:process=":preview_aot"
+            android:theme="@style/PreviewOverlayTheme" />
+        <provider android:name=".AotWindowProvider" android:authorities="dev.flutterlauncher.home.aotwindow"
+            android:process=":preview_aot" android:exported="false" android:grantUriPermissions="true"/>
+        <provider android:name=".ModelProvider" android:authorities="dev.flutterlauncher.home.models"
+            android:exported="false"/>
+        <provider android:name=".BuildProvider" android:authorities="dev.flutterlauncher.home.builds"
+            android:exported="false"/>
+        <activity android:name=".BuildActivity" android:exported="false"
+            android:theme="@style/ManagementTheme" android:label="@string/ui_build_task"/>
+        <provider android:name=".WallpaperFrameProvider" android:authorities="${applicationId}.wallpaper-frame"
+            android:exported="false" android:process=":desktop" />
+        <activity android:name=".WallpaperActivity" android:exported="false" android:theme="@style/NormalTheme"
+            android:configChanges="assetsPaths|orientation|keyboardHidden|screenSize|screenLayout" android:label="@string/wallpaper_activity_name"/>
+        <activity android:name=".ModelSettingsActivity" android:exported="false"
+            android:theme="@style/ManagementTheme"/>
+        <activity android:name=".ProjectAccessActivity" android:label="@string/studio_access" android:exported="false"
+            android:theme="@style/ManagementTheme"/>
+        <activity android:name=".ProjectOutputActivity" android:exported="false"
+            android:theme="@style/ManagementTheme" android:label="@string/ui_diagnostics_and_export"/>
+        <activity android:name=".WorkspaceHistoryActivity" android:exported="false"
+            android:theme="@style/ManagementTheme" android:label="@string/ui_change_history"/>
+        <activity android:name=".PackagesActivity" android:exported="false" android:theme="@style/ManagementTheme" android:label="@string/packages_activity_name"/>
+        <activity android:name=".BackupsActivity" android:exported="false" android:theme="@style/ManagementTheme" android:label="@string/backup_activity_name"/>
+        <activity android:name=".RuntimeRequestsActivity" android:exported="false"
+            android:theme="@style/ManagementTheme" android:label="@string/ui_pending_runtime_requests"/>
+        <activity android:name=".ProfilesActivity" android:exported="false"
+            android:theme="@style/ManagementTheme" android:label="@string/ui_desktop_profiles"/>
+        <activity android:name=".ProjectCreationActivity" android:exported="false"
+            android:theme="@style/ManagementTheme" android:label="@string/ui_create_dart_project"/>
+        <activity android:name=".ProjectRemovalActivity" android:exported="false"
+            android:theme="@style/ManagementTheme" android:label="@string/ui_delete_dart_project"/>
+        <activity android:name=".ManagerActivity" android:exported="true"
+            android:theme="@style/ManagementTheme" android:label="@string/manager_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <meta-data android:name="flutterEmbedding" android:value="2"/>
+        <service android:name=".MotionHub" android:exported="false"/>
+        <service android:name="dev.flutterlauncher.contract.LayerRouter" android:exported="false"/>
+    </application>
+</manifest>

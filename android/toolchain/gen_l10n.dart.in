@@ -1,0 +1,68 @@
+// Runs Flutter's pinned generator inside the device compiler's private source mirror.
+import 'dart:io';
+
+import 'package:file/memory.dart';
+import 'package:flutter_tools/src/base/logger.dart';
+import 'package:flutter_tools/src/localizations/gen_l10n.dart';
+import 'package:flutter_tools/src/localizations/localizations_utils.dart';
+import 'package:path/path.dart' as p;
+
+void main() {
+  final root = Directory.current.path;
+  final fs = MemoryFileSystem();
+  final logger = BufferLogger.test();
+
+  // Only project-relative inputs/outputs cross the in-memory generator boundary.
+  String relative(String name) {
+    if (p.isAbsolute(name) || p.split(name).contains('..') || name.contains('\\')) {
+      throw FormatException('Expected a project-relative localization path', name);
+    }
+    return name;
+  }
+
+  void read(String name) {
+    final file = File(p.join(root, relative(name)));
+    if (file.lengthSync() > 4 * 1024 * 1024) {
+      throw FormatException('Localization input exceeds 4 MiB', name);
+    }
+    final copy = fs.file(name);
+    copy.parent.createSync(recursive: true);
+    copy.writeAsBytesSync(file.readAsBytesSync());
+  }
+
+  final config = File('l10n.yaml');
+  if (config.existsSync()) read(config.path);
+  final options = config.existsSync()
+      ? parseLocalizationsOptionsFromYAML(
+          file: fs.file(config.path), logger: logger,
+          fileSystem: fs, defaultArbDir: 'lib/l10n')
+      : LocalizationOptions(arbDir: 'lib/l10n');
+  final arb = relative(options.arbDir);
+  final output = relative(options.outputDir ?? arb);
+  for (final input in Directory(arb).listSync(followLinks: false).whereType<File>()) {
+    if (input.path.endsWith('.arb')) read(input.path);
+  }
+  if (options.headerFile != null) read(p.join(arb, relative(options.headerFile!)));
+  precacheLanguageAndRegionTags();
+  final generator = LocalizationsGenerator(
+    fileSystem: fs, projectPathString: '/', inputPathString: arb,
+    outputPathString: output, templateArbFileName: relative(options.templateArbFile),
+    outputFileString: relative(options.outputLocalizationFile),
+    classNameString: options.outputClass, logger: logger,
+    preferredSupportedLocales: options.preferredSupportedLocales,
+    headerString: options.header, headerFile: options.headerFile,
+    usesNullableGetter: options.nullableGetter, useEscaping: options.useEscaping,
+    areResourceAttributesRequired: options.requiredResourceAttributes,
+    useNamedParameters: options.useNamedParameters, useRelaxedSyntax: options.relaxSyntax,
+    suppressWarnings: options.suppressWarnings, useDeferredLoading: options.useDeferredLoading,
+    untranslatedMessagesFile: options.untranslatedMessagesFile == null ? null : relative(options.untranslatedMessagesFile!),
+  )..loadResources();
+  generator.writeOutputFiles(isFromYaml: config.existsSync(), useCRLF: false);
+  for (final path in generator.outputFileList.toSet()) {
+    final name = relative(p.relative(path, from: '/'));
+    final destination = File(p.join(root, name));
+    destination.parent.createSync(recursive: true);
+    destination.writeAsBytesSync(fs.file(path).readAsBytesSync());
+  }
+  stdout.write(logger.statusText);
+}

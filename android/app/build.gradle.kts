@@ -1,0 +1,98 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.plugin.compose")
+    id("dev.flutter.flutter-gradle-plugin")
+}
+
+android {
+    sourceSets.getByName("main").res.srcDir("../../default-project/android-res")
+    buildFeatures { compose = true }
+    namespace = "dev.flutterlauncher.home"
+    compileSdk { version = release(37) { minorApiLevel = 0 } }
+    ndkVersion = flutter.ndkVersion
+    externalNativeBuild.cmake {
+        path = file("src/main/cpp/CMakeLists.txt")
+        version = "3.22.1"
+    }
+
+    packaging.jniLibs.useLegacyPackaging = true
+    packaging.resources.merges += "META-INF/DEPENDENCIES"
+
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "x86_64")
+            isUniversalApk = false
+        }
+    }
+
+    compileOptions {
+        isCoreLibraryDesugaringEnabled = true
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+        applicationId = "dev.flutterlauncher.home"
+        // You can update the following values to match your application needs.
+        // For more information, see: https://flutter.dev/to/review-gradle-config.
+        minSdk = 26
+        targetSdk = 37
+        testInstrumentationRunner = "dev.flutterlauncher.checks.ChecklistProbe"
+        // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
+        // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
+        // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
+        // flag during build.
+        versionCode = flutter.versionCode
+        versionName = flutter.versionName
+    }
+
+    buildTypes {
+        release {
+            proguardFiles("proguard-rules.pro")
+        }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    implementation(project(":runner-contract"))
+    implementation(project(":workspace"))
+    implementation("androidx.activity:activity-compose:1.11.0")
+    implementation("androidx.compose.material3:material3:1.4.0")
+    implementation("com.mikepenz:multiplatform-markdown-renderer-m3:0.38.0")
+    implementation("androidx.exifinterface:exifinterface:1.4.1")
+    implementation("org.yaml:snakeyaml:2.4")
+    implementation("org.jsoup:jsoup:1.21.2")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("org.apache.sshd:sshd-sftp:2.16.0")
+    implementation("ai.koog:http-client-ktor:1.3.0")
+    implementation("io.ktor:ktor-client-android:3.3.3")
+    implementation("ai.koog:agents-features-event-handler:1.3.0")
+    implementation("ai.koog:agents-features-snapshot:1.3.0")
+    testImplementation("ai.koog:agents-test:1.3.0")
+    testImplementation("junit:junit:4.13.2")
+    implementation("ai.koog:agents-core:1.3.0")
+    implementation("ai.koog:prompt-executor-openai-client:1.3.0")
+    implementation("ai.koog:prompt-tokenizer:1.3.0")
+    implementation("com.knuddels:jtokkit:1.1.0")
+}
+
+flutter {
+    source = "../.."
+}
+
+apply(from = rootProject.file("pair-signing.gradle"))
+apply(from = "linked-plugins.gradle")
+apply(from = "builtin-project.gradle")
+apply(from = "compiler-tools.gradle")
+apply(from = "host-contract.gradle")
+apply(from = "candidate.gradle")
+apply(from = "agent-reference.gradle")

@@ -1,0 +1,217 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import org.yaml.snakeyaml.LoaderOptions
+import org.yaml.snakeyaml.Yaml
+import org.yaml.snakeyaml.constructor.SafeConstructor
+
+buildscript {
+    repositories { mavenCentral() }
+    dependencies { classpath 'org.yaml:snakeyaml:2.4' }
+}
+
+def root = rootProject.file('toolchain/plugins')
+def registry = new File(root, 'registry.json')
+def plugins = new JsonSlurper().parse(registry, 'UTF-8')
+if (!(plugins instanceof List)) throw new GradleException('Expected an array in ' + registry)
+def runner = project.path == ':runner'
+if (!runner) {
+    // The locked BLE plugin declares API 33 while the Flutter embedding consumes newer AndroidX APIs.
+    def ble = rootProject.project(':flutter_blue_plus')
+    ble.plugins.withId('com.android.library') {
+        ble.androidComponents.finalizeDsl { it.compileSdk = android.compileSdk }
+    }
+}
+dependencies.add('implementation', project(':linked-plugins'))
+def seenNames = [] as Set
+def seenAdapters = [] as Set
+def seenOperations = [] as Set
+def bundles = []
+def formats = [
+    name: /[a-z_][a-z0-9_]{0,99}/,
+    version: /(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}(?:-[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?(?:\+[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*)?/,
+    sha256: /[0-9a-f]{64}/,
+    adapter: /[A-Z][A-Za-z0-9_]*/,
+    implementation: /(?:\w+\.)+\w+/,
+    entry: /lib\/(?:\w+\/)*\w+\.dart/
+]
+plugins.each { p ->
+    formats.each { field, pattern ->
+        if (!(p[field] instanceof String) || !(p[field] ==~ pattern))
+            throw new GradleException("Invalid linked plugin field $field in $p")
+    }
+    if (!seenNames.add(p.name) || !seenAdapters.add(p.adapter))
+        throw new GradleException("Duplicate linked plugin name or adapter: ${p.name} / ${p.adapter}")
+    if (!(p.permissions instanceof List) || p.permissions.any { !(it ==~ /(?:\w+\.)+\w+/) })
+        throw new GradleException("Invalid permissions for ${p.name}")
+    if (!(p.methods instanceof Map) || !p.methods)
+        throw new GradleException("Missing channel methods for ${p.name}")
+    p.methods.each { method, operation ->
+        if (!(method ==~ /\w+/) || !(operation ==~ /\w+\.\w+/) || !seenOperations.add(operation))
+            throw new GradleException("Invalid or duplicate plugin operation: ${p.name}.$method -> $operation")
+    }
+    def dir = new File(root, p.name)
+    def javaRoot = new File(dir, 'android/src/main/java')
+    def pubspec = new File(dir, 'pubspec.yaml').withReader('UTF-8') {
+        new Yaml(new SafeConstructor(new LoaderOptions())).load(it)
+    }
+    def platform = pubspec.flutter?.plugin?.platforms?.android
+    def declared = new JsonSlurper().parse(new File(dir, 'launcher.json'), 'UTF-8').capabilities
+    if (pubspec.name != p.name || pubspec.version != p.version ||
+            "${platform?.package}.${platform?.pluginClass}".toString() != p.implementation ||
+            !(declared instanceof List) || declared.sort(false) != p.methods.values().sort(false) ||
+            !new File(javaRoot, p.implementation.replace('.', '/') + '.java').isFile() ||
+            !new File(dir, p.entry).isFile() || !new File(dir, 'LICENSE').isFile())
+        throw new GradleException("Source, license or capabilities disagree with registry: ${p.name}")
+    if (!runner) {
+        def notices = layout.buildDirectory.dir("generated/plugin-notices/${p.name}")
+        bundles << tasks.register("copyLinkedNotice_${p.name}", Sync) {
+            into(notices)
+            from(new File(dir, 'LICENSE')) { into("plugin-notices/${p.name}") }
+        }
+        android.sourceSets.main.assets.srcDir(notices.get().asFile)
+        return
+    }
+    def assets = layout.buildDirectory.dir("generated/plugin-assets/${p.name}")
+    bundles << tasks.register("bundleLinked_${p.name}", Zip) {
+        destinationDirectory = assets.map { it.dir('plugins') }
+        archiveFileName = p.name + '.zip'
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
+        from(dir) { include 'lib/**', 'pubspec.yaml', 'launcher.json', 'LICENSE' }
+    }
+    android.sourceSets.main.assets.srcDir(assets.get().asFile)
+}
+ext.linkedPlugins = plugins
+tasks.named('preBuild').configure { dependsOn(bundles) }
+// Both package validators pin the exact Dart files shipped beside the native implementation.
+def portableIndex = rootProject.layout.buildDirectory.dir('runner/generated/portable-plugins')
+android.sourceSets.main.java.srcDir(portableIndex.get().asFile)
+tasks.named('preBuild').configure { dependsOn(':runner:generatePortablePluginIndex') }
+if (runner) {
+    // Use Flutter's resolved Android plugin projects, including their own manifest and native libraries.
+    def flutterMetadata = rootProject.file('../.flutter-plugins-dependencies')
+    def resolved = new JsonSlurper().parse(flutterMetadata).plugins.android.findAll {
+        it.native_build && !it.dev_dependency
+    }
+    def archive = layout.buildDirectory.file('generated/shell-assets/default-project.zip')
+    tasks.register('generatePortablePluginIndex') {
+        dependsOn('bundleBuiltinProject')
+        inputs.file(archive)
+        inputs.property('installed', resolved.collect { it.name })
+        outputs.dir(portableIndex)
+        def seedPlugins = layout.buildDirectory.file('generated/jit-plugin-list.json')
+        outputs.file(seedPlugins)
+        doLast {
+            def installed = resolved.collect { it.name } as Set
+            def rows = []
+            def registrants = [:]
+            new java.util.zip.ZipFile(archive.get().asFile).withCloseable { zip ->
+                def groups = zip.entries().findAll { !it.directory && it.name.startsWith('vendor/') }
+                    .groupBy { it.name.split('/', 3)[1] }
+                def digest = { entries ->
+                    def sha = java.security.MessageDigest.getInstance('SHA-256')
+                    entries.sort(false) { it.name }.each { entry ->
+                        byte[] key = entry.name.split('/', 3)[2].getBytes('UTF-8')
+                        sha.update(java.nio.ByteBuffer.allocate(4).putInt(key.length).array())
+                        sha.update(key)
+                        sha.update(java.nio.ByteBuffer.allocate(8).putLong(entry.size).array())
+                        zip.getInputStream(entry).withCloseable { sha.update(it.bytes) }
+                    }
+                    sha.digest().encodeHex().toString()
+                }
+                groups.each { name, entries ->
+                    def spec = zip.getInputStream(zip.getEntry("vendor/${name}/pubspec.yaml")).withCloseable {
+                        new Yaml(new SafeConstructor(new LoaderOptions())).load(it)
+                    }
+                    def platform = spec.flutter?.plugin?.platforms?.android
+                    if (!(name in installed || platform?.default_package in installed)) return
+                    def metadata = entries.findAll { it.name.split('/', 3)[2] in ['pubspec.yaml', 'launcher.json'] }
+                    def dartClass = platform?.dartPluginClass
+                    def dartFile = platform?.dartFileName ?: "${name}.dart"
+                    if (dartClass && (!(dartClass ==~ /[A-Za-z_]\w*/) || !(dartFile ==~ /(?:\w+\/)*\w+\.dart/) ||
+                            !zip.getEntry("vendor/${name}/lib/${dartFile}"))) throw new GradleException("Invalid Dart registrant: $name")
+                    def fields = [spec.version, digest(entries), digest(metadata), dartClass, dartClass ? dartFile : null]
+                    if (dartClass) registrants[name] = [dartClass, dartFile]
+                    rows << '    ' + JsonOutput.toJson(name) + ' to ProjectNativeDependencies.Plugin(' +
+                        fields.collect { JsonOutput.toJson(it) }.join(', ') + ')'
+                }
+            }
+            def out = portableIndex.get().file('dev/flutterlauncher/home/BundledAndroidPlugins.kt').asFile
+            seedPlugins.get().asFile.text = JsonOutput.toJson(registrants)
+            out.parentFile.mkdirs()
+            out.setText('package dev.flutterlauncher.home\n\ninternal val bundledAndroidPlugins = mapOf(\n' +
+                rows.sort().join(',\n') + '\n)\n', 'UTF-8')
+        }
+    }
+    def types = plugins.collect { it.implementation }
+    resolved.each { item ->
+        dependencies.add('implementation', project(':' + item.name)) {
+            // The runner supplies the embedding matching its separately loaded preview engine in every variant.
+            ['debug', 'profile', 'release'].each { mode ->
+                exclude group: 'io.flutter', module: "flutter_embedding_${mode}"
+            }
+        }
+        def spec = new File(item.path, 'pubspec.yaml').withReader('UTF-8') {
+            new Yaml(new SafeConstructor(new LoaderOptions())).load(it)
+        }
+        def platform = spec.flutter.plugin.platforms.android
+        if (platform.pluginClass) types.add(platform.package + '.' + platform.pluginClass)
+    }
+    def source = layout.buildDirectory.dir('generated/runner-plugins')
+    def register = tasks.register('generateRunnerPlugins') {
+        inputs.property('classes', types)
+        inputs.file(registry)
+        outputs.dir(source)
+        doLast {
+            def output = source.get().file('dev/flutterlauncher/runner/RunnerPlugins.kt').asFile
+            output.parentFile.mkdirs()
+            def registrations = types.collect { '    engine.plugins.add(' + it + '())' }.join('\n')
+            def display = plugins.find { it.adapter == 'LinkedDisplayMode' }
+            def methods = display?.methods?.collect { method, operation ->
+                JsonOutput.toJson(operation) + ' to ' + JsonOutput.toJson(method)
+            } ?: []
+            output.setText('package dev.flutterlauncher.runner\n\n' +
+                'import io.flutter.embedding.engine.FlutterEngine\n\n' +
+                'internal val displayMethods = mapOf<String, String>(' + methods.join(', ') + ')\n\n' +
+                'internal fun registerRunnerPlugins(engine: FlutterEngine) {\n' +
+                registrations + '\n}\n', 'UTF-8')
+        }
+    }
+    android.sourceSets.main.java.srcDir(source.get().asFile)
+    tasks.named('preBuild').configure { dependsOn(register) }
+    def index = layout.buildDirectory.dir('generated/package-registry')
+    def copyRegistry = tasks.register('copyPackageRegistry', Sync) {
+        from(registry)
+        into(index)
+    }
+    android.sourceSets.main.assets.srcDir(index.get().asFile)
+    tasks.named('preBuild').configure { dependsOn(copyRegistry) }
+    return
+}
+
+// Use constructor references so an adapter rename or incompatible type fails at compile time.
+def source = layout.buildDirectory.dir('generated/linked-java')
+def emit = tasks.register('generateLinkedPlugins') {
+    inputs.file(registry)
+    outputs.dir(source)
+    doLast {
+        def quote = { String value -> JsonOutput.toJson(value) }
+        def specs = plugins.collect { p ->
+            def fields = [p.name, p.version, p.sha256, p.entry, p.implementation].collect(quote)
+            def permissions = p.permissions.collect(quote).join(', ')
+            def methods = p.methods.collect { k, v -> "Map.entry(${quote(k)}, ${quote(v)})" }.join(', ')
+            "new LinkedPlugins.Spec(${fields.join(', ')}, List.of($permissions), Map.ofEntries($methods), ${p.adapter}::new)"
+        }
+        def file = source.get().file('dev/flutterlauncher/home/GeneratedLinkedPlugins.java').asFile
+        file.parentFile.mkdirs()
+        file.setText("""package dev.flutterlauncher.home;
+import java.util.List;
+import java.util.Map;
+final class GeneratedLinkedPlugins {
+    static final List<LinkedPlugins.Spec> ALL = List.of(${specs.join(',\n        ')});
+}
+""", 'UTF-8')
+    }
+}
+android.sourceSets.main.java.srcDir(source.get().asFile)
+tasks.named('preBuild').configure { dependsOn(emit) }

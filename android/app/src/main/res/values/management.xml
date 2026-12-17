@@ -1,0 +1,95 @@
+<resources>
+    <style name="StudioPage" parent="StudioBase">
+        <item name="android:colorAccent">@color/management_accent</item>
+        <item name="android:colorControlActivated">@color/management_accent</item>
+        <item name="android:colorControlNormal">@color/management_secondary</item>
+        <item name="android:colorControlHighlight">@color/management_ripple</item>
+        <item name="android:textColorPrimary">@color/management_ink</item>
+        <item name="android:textColorSecondary">@color/management_secondary</item>
+        <item name="android:colorBackground">@color/management_background</item>
+        <item name="android:colorBackgroundFloating">@color/management_card</item>
+        <item name="android:buttonStyle">@style/StudioButton</item>
+        <item name="android:editTextStyle">@style/StudioInput</item>
+        <item name="android:alertDialogTheme">@style/StudioDialog</item>
+        <item name="android:dialogTheme">@style/StudioWindow</item>
+        <item name="android:popupMenuStyle">@style/StudioPopup</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">@color/management_background</item>
+        <item name="android:windowLightStatusBar">@bool/studio_light_bars</item>
+        <item name="android:statusBarColor">@color/management_background</item>
+        <item name="android:navigationBarColor">@color/management_background</item>
+    </style>
+    <style name="StudioDialog" parent="StudioDialogBase">
+        <item name="android:colorAccent">@color/management_accent</item>
+        <item name="android:colorControlActivated">@color/management_accent</item>
+        <item name="android:colorControlNormal">@color/management_secondary</item>
+        <item name="android:colorControlHighlight">@color/management_ripple</item>
+        <item name="android:textColorPrimary">@color/management_ink</item>
+        <item name="android:textColorSecondary">@color/management_secondary</item>
+        <item name="android:colorBackground">@color/management_background</item>
+        <item name="android:colorBackgroundFloating">@color/management_card</item>
+        <item name="android:buttonStyle">@style/StudioButton</item>
+        <item name="android:editTextStyle">@style/StudioInput</item>
+        <item name="android:alertDialogTheme">@style/StudioDialog</item>
+        <item name="android:dialogTheme">@style/StudioWindow</item>
+        <item name="android:popupMenuStyle">@style/StudioPopup</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">@drawable/studio_dialog</item>
+        <item name="android:windowElevation">10dp</item>
+        <item name="android:windowMinWidthMinor">90%</item>
+        <item name="android:windowMinWidthMajor">62%</item>
+    </style>
+    <style name="StudioWindow" parent="StudioWindowBase">
+        <item name="android:colorAccent">@color/management_accent</item>
+        <item name="android:colorControlActivated">@color/management_accent</item>
+        <item name="android:colorControlNormal">@color/management_secondary</item>
+        <item name="android:colorControlHighlight">@color/management_ripple</item>
+        <item name="android:textColorPrimary">@color/management_ink</item>
+        <item name="android:textColorSecondary">@color/management_secondary</item>
+        <item name="android:colorBackground">@color/management_background</item>
+        <item name="android:colorBackgroundFloating">@color/management_card</item>
+        <item name="android:buttonStyle">@style/StudioButton</item>
+        <item name="android:editTextStyle">@style/StudioInput</item>
+        <item name="android:alertDialogTheme">@style/StudioDialog</item>
+        <item name="android:dialogTheme">@style/StudioWindow</item>
+        <item name="android:popupMenuStyle">@style/StudioPopup</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowElevation">10dp</item>
+    </style>
+    <style name="StudioButton" parent="@android:style/Widget.Material.Button">
+        <item name="android:background">@drawable/studio_action</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:textColor">@color/studio_action_text</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:gravity">start|center_vertical</item>
+        <item name="android:minWidth">44dp</item>
+        <item name="android:minHeight">46dp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:paddingTop">5dp</item>
+        <item name="android:paddingBottom">5dp</item>
+    </style>
+    <style name="StudioInput" parent="@android:style/Widget.Material.EditText">
+        <item name="android:background">@drawable/studio_input</item>
+        <item name="android:textColor">@color/management_ink</item>
+        <item name="android:textColorHint">@color/management_secondary</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:minHeight">44dp</item>
+        <item name="android:paddingStart">10dp</item>
+        <item name="android:paddingEnd">10dp</item>
+        <item name="android:paddingTop">6dp</item>
+        <item name="android:paddingBottom">6dp</item>
+    </style>
+    <style name="StudioPopup" parent="@android:style/Widget.Material.PopupMenu">
+        <item name="android:popupBackground">@drawable/studio_dialog</item>
+        <item name="android:popupElevation">8dp</item>
+    </style>
+    <style name="ManagementTheme" parent="StudioPage"/>
+</resources>

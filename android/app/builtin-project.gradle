@@ -1,0 +1,197 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+
+// Pub has already resolved the exact package graph for the bundled desktop.
+def workspace = rootProject.projectDir.parentFile
+def noticePath = { pkg -> project.path == ':app' ? "notices/pkg-${pkg.name}" : pkg.destination }
+def packageConfig = new File(workspace, '.dart_tool/package_config.json')
+def packageGraph = new JsonSlurper().parse(packageConfig)
+def packages = packageGraph.packages.collect { pkg ->
+    def source = new File(packageConfig.toURI().resolve(pkg.rootUri)).canonicalFile
+    def destination
+    if (source == workspace) {
+        destination = ''
+    } else if (source.toPath().startsWith(workspace.toPath())) {
+        destination = workspace.toPath().relativize(source.toPath()).toString().replace('\\', '/')
+    } else {
+        destination = "vendor/${pkg.name}"
+    }
+    [source: source, destination: destination, name: pkg.name,
+     packageUri: pkg.packageUri, languageVersion: pkg.languageVersion]
+}
+
+def generated = layout.buildDirectory.dir('generated/shell-metadata')
+def emitMetadata = tasks.register('generateBuiltinPackageConfig') {
+    inputs.file(packageConfig)
+    outputs.dir(generated)
+    doLast {
+        def output = generated.get().file('.dart_tool/package_config.json').asFile
+        output.parentFile.mkdirs()
+        def portable = packages.collect { pkg ->
+            [name: pkg.name, rootUri: "../${pkg.destination}" + (pkg.destination ? '/' : ''),
+             packageUri: pkg.packageUri, languageVersion: pkg.languageVersion]
+        }
+        output.setText(JsonOutput.prettyPrint(JsonOutput.toJson(
+                [configVersion: 2, packages: portable])), 'UTF-8')
+    }
+}
+
+def assetDir = layout.buildDirectory.dir('generated/shell-assets')
+def archive = tasks.register('bundleBuiltinProject', Zip) {
+    dependsOn(emitMetadata)
+    // Flutter generates project-owned Dart files in lib/l10n during its build.
+    mustRunAfter(rootProject.project(':app').tasks.matching { it.name.startsWith('compileFlutterBuild') })
+    destinationDirectory = assetDir
+    archiveFileName = 'default-project.zip'
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    from(generated)
+    from(workspace) { include 'assets/**', 'l10n.yaml', 'pubspec.lock', 'launcher.json' }
+    packages.each { pkg ->
+        // Portable project ZIPs preserve files only. A native-only package still needs its lib/ URI.
+        if (pkg.destination && !new File(pkg.source, 'lib').isDirectory()) {
+            from(pkg.source) { into "${pkg.destination}/lib"; include 'LICENSE*' }
+        }
+        from(pkg.source) {
+            into pkg.destination
+            include 'lib/**', 'assets/**', 'pubspec.yaml', 'LICENSE*', 'NOTICE*'
+            if (pkg.name == 'flutter_local_notifications_web') include 'web/notifications_service_worker.js'
+            if (pkg.destination) include 'launcher.json'
+            if (!pkg.destination) exclude 'assets/**'
+        }
+    }
+}
+def manifestDir = layout.buildDirectory.dir('generated/shell-declarations')
+def catalogDir = layout.buildDirectory.dir('generated/offline-catalog')
+def catalog = tasks.register('bundleOfflineCatalog', Zip) {
+    dependsOn(emitMetadata)
+    destinationDirectory = catalogDir
+    archiveFileName = 'offline-catalog.zip'
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    from(generated)
+    from(workspace) { include 'pubspec.lock' }
+    packages.findAll { it.destination }.each { pkg ->
+        from(pkg.source) {
+            into pkg.destination
+            include 'pubspec.yaml', 'launcher.json'
+            if (pkg.name == 'launcher_sdk') include 'lib/**', 'LICENSE*', 'NOTICE*'
+        }
+    }
+}
+def emitDeclarations = tasks.register('generateBuiltinDeclarations') {
+    def manifests = packages.collect { new File(it.source, 'launcher.json') }
+    inputs.files(manifests)
+    inputs.files(packages.collect { new File(it.source, 'pubspec.yaml') })
+    def resolvedGraph = new File(workspace, '.dart_tool/package_graph.json')
+    inputs.file(resolvedGraph)
+    outputs.dir(manifestDir)
+    doLast {
+        def origins = [:]
+        def sources = [:]
+        packages.each { pkg ->
+            def file = new File(pkg.source, 'launcher.json')
+            if (file.isFile()) {
+                def manifest = new JsonSlurper().parse(file)
+                def owner = pkg.destination ? pkg.name : manifest.name
+                manifest.capabilities?.each { operation ->
+                    origins.computeIfAbsent(operation) { [] }.add(owner)
+                    sources.computeIfAbsent(operation) { [] }.add(pkg.destination ? "包 · ${pkg.name}" : "壳")
+                }
+            }
+        }
+        def output = manifestDir.get().file('builtin-declarations.json').asFile
+        output.parentFile.mkdirs()
+        output.setText(JsonOutput.toJson([format: 2, declarations: origins, sources: sources]), 'UTF-8')
+        def locked = new JsonSlurper().parse(resolvedGraph).packages.collectEntries { [(it.name): it.version] }
+        def directory = packages.findAll { it.destination }.collect { pkg ->
+            def licenses = (pkg.source.listFiles() ?: []).findAll {
+                it.isFile() && (it.name.startsWith('LICENSE') || it.name.startsWith('NOTICE'))
+            }.collect { noticePath(pkg) + '/' + it.name }.sort()
+            [name: pkg.name, version: locked[pkg.name],
+             kind: pkg.name == 'launcher_sdk' ? 'hostSdk' : 'dart',
+             importUri: "package:${pkg.name}/", licenses: licenses]
+        }
+        new File(output.parentFile, 'dart-catalog.json').setText(JsonOutput.toJson(directory), 'UTF-8')
+    }
+}
+android.sourceSets.main.assets.srcDir(manifestDir.get().asFile)
+tasks.named('preBuild').configure { dependsOn(emitDeclarations) }
+if (project.path == ':runner') {
+    def starterDir = layout.buildDirectory.dir('generated/starter-assets')
+    def starter = tasks.register('bundleStarterProject', Zip) {
+        from(rootProject.file('toolchain/starter'))
+        destinationDirectory = starterDir
+        archiveFileName = 'starter-project.zip'
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
+    }
+    android.sourceSets.main.assets.srcDir(starterDir.get().asFile)
+    tasks.named('preBuild').configure { dependsOn(starter) }
+    android.sourceSets.main.assets.srcDir(assetDir.get().asFile)
+    android.sourceSets.main.assets.srcDir(catalogDir.get().asFile)
+}
+def packageMarker = layout.buildDirectory.dir('generated/development-marker')
+def marker = tasks.register('identifyDevelopmentAssets') {
+    def runnerBuild = rootProject.layout.buildDirectory.dir('runner/generated')
+    dependsOn(':runner:bundleBuiltinProject', ':runner:bundleOfflineCatalog', ':runner:bundleStarterProject')
+    def files = ['shell-assets/default-project.zip', 'offline-catalog/offline-catalog.zip', 'starter-assets/starter-project.zip'].collect {
+        runnerBuild.get().file(it).asFile
+    }
+    inputs.files(files)
+    def interfaceFile = rootProject.file('runner-contract/src/main/aidl/dev/flutterlauncher/contract/IRunner.aidl')
+    def registry = rootProject.file('toolchain/plugins/registry.json')
+    inputs.files(interfaceFile, registry)
+    outputs.dir(packageMarker)
+    doLast {
+        def hashes = (files + [interfaceFile, registry]).collect { file ->
+            def sha = java.security.MessageDigest.getInstance('SHA-256')
+            file.withInputStream { stream ->
+                byte[] buffer = new byte[65536]
+                for (int n; (n = stream.read(buffer)) != -1;) sha.update(buffer, 0, n)
+            }
+            sha.digest().encodeHex().toString()
+        }
+        def out = packageMarker.get().file('development-inputs.sha256').asFile
+        out.parentFile.mkdirs()
+        out.setText(hashes.join('\n') + '\n', 'UTF-8')
+        if (project.path == ':app') {
+            def pins = new TreeMap()
+            new java.util.zip.ZipFile(files.first()).withCloseable { zip ->
+                def groups = zip.entries().findAll { !it.directory && it.name.startsWith('vendor/') }
+                    .groupBy { it.name.split('/', 3)[1] }
+                groups.each { name, entries ->
+                    def digest = java.security.MessageDigest.getInstance('SHA-256')
+                    def buffer = new byte[65536]
+                    entries.sort { it.name }.each { entry ->
+                        byte[] path = entry.name.split('/', 3)[2].getBytes('UTF-8')
+                        digest.update(java.nio.ByteBuffer.allocate(4).putInt(path.length).array())
+                        digest.update(path)
+                        digest.update(java.nio.ByteBuffer.allocate(8).putLong(entry.size).array())
+                        zip.getInputStream(entry).withCloseable { stream ->
+                            for (int count; (count = stream.read(buffer)) != -1;) digest.update(buffer, 0, count)
+                        }
+                    }
+                    pins[name] = digest.digest().encodeHex().toString()
+                }
+            }
+            new File(out.parentFile, 'sdk-package-digests.json').setText(JsonOutput.toJson(pins), 'UTF-8')
+        }
+    }
+}
+android.sourceSets.main.assets.srcDir(packageMarker.get().asFile)
+tasks.named('preBuild').configure { dependsOn(marker) }
+if (project.path == ':app') {
+    def notices = layout.buildDirectory.dir('generated/dart-notices')
+    def copyNotices = tasks.register('copyBuiltinNotices', Sync) {
+        into(notices)
+        packages.findAll { it.destination }.each { pkg ->
+            from(pkg.source) { into noticePath(pkg); include 'LICENSE*', 'NOTICE*' }
+        }
+    }
+    android.sourceSets.main.assets.srcDir(notices.get().asFile)
+    tasks.named('preBuild').configure { dependsOn(copyNotices) }
+}
+

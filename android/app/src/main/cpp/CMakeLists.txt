@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.22)
+project(launcher_database C)
+
+set(sqlite_zip "${CMAKE_CURRENT_SOURCE_DIR}/../../../../toolchain/sqlite/sqlite-amalgamation-3540100.zip")
+file(SHA256 "${sqlite_zip}" sqlite_sha)
+if(NOT sqlite_sha STREQUAL "0a9c8e34352dad46006aa82836d5383bff9dc6bc9ce5a60553c05aa30e6ad1f9")
+    message(FATAL_ERROR "Unexpected SQLite 3.54.1 source archive")
+endif()
+set(sqlite_dir "${CMAKE_CURRENT_BINARY_DIR}/sqlite-amalgamation-3540100")
+if(NOT EXISTS "${sqlite_dir}/sqlite3.c")
+    file(ARCHIVE_EXTRACT INPUT "${sqlite_zip}" DESTINATION "${CMAKE_CURRENT_BINARY_DIR}")
+endif()
+add_library(launcher_database SHARED scoped_sql.c "${sqlite_dir}/sqlite3.c")
+target_include_directories(launcher_database PRIVATE "${sqlite_dir}")
+target_compile_definitions(launcher_database PRIVATE SQLITE_OMIT_LOAD_EXTENSION SQLITE_OMIT_SHARED_CACHE
+    SQLITE_TEMP_STORE=3 SQLITE_DQS=0 SQLITE_THREADSAFE=1 SQLITE_DEFAULT_MEMSTATUS=0)
+target_compile_options(launcher_database PRIVATE -fvisibility=hidden)
+target_link_options(launcher_database PRIVATE "-Wl,-z,max-page-size=16384" "-Wl,-Bsymbolic")

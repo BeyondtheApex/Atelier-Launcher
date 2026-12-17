@@ -1,0 +1,67 @@
+import groovy.json.JsonSlurper
+
+abstract class LauncherReferenceAssets extends DefaultTask {
+    @OutputDirectory abstract DirectoryProperty getAssetDirectory()
+}
+
+def repository = rootProject.projectDir.parentFile
+def bundled = rootProject.file('toolchain/reference')
+def localSettings = new Properties()
+def localFile = rootProject.file('local.properties')
+if (localFile.isFile()) localFile.withInputStream { localSettings.load(it) }
+def configPath = providers.gradleProperty('agentReferenceToolchain')
+    .orElse(providers.environmentVariable('LAUNCHER_REFERENCE_TOOLCHAIN'))
+    .orElse(providers.provider { localSettings.getProperty('agentReferenceToolchain') }
+        .filter { rootProject.file(it).isFile() })
+    .filter { !it.isBlank() }
+// Keep prebuilt and locally indexed reference assets in separate task output directories.
+def generated = layout.buildDirectory.dir(configPath.isPresent() ? 'generated/agent-reference/assets' : 'generated/bundled-reference/assets')
+def names = ['project-reference.pack', 'project-reference.sha256']
+
+def prepare = tasks.register('prepareAgentReference', LauncherReferenceAssets) {
+    inputs.property('liveIndex', configPath.isPresent())
+    assetDirectory.set(generated)
+    if (configPath.isPresent()) {
+        def config = rootProject.file(configPath.get())
+        def scripts = rootProject.file(providers.gradleProperty('agentReferenceScripts')
+            .getOrElse(new File(config.parentFile, 'code_reference').absolutePath))
+        inputs.file(config)
+        inputs.files(['build_reference.py','pack.py','finish.py','bindings.py','refs.dart','JvmRefs.java','vendor_defs.py'].collect { new File(scripts,it) })
+        ['android/app/src', 'android/runner/src', 'android/runner-contract/src', 'android/workspace/src',
+         'android/linked-plugins/src', 'android/toolchain/plugins', 'android/toolchain/starter', 'lib', 'packages'].each { root ->
+            inputs.files(fileTree(new File(repository, root)) {
+                include '**/*.dart', '**/*.kt', '**/*.java', '**/*.aidl', '**/host-api.json'
+                exclude '**/build/**', '**/.dart_tool/**', '**/.gradle/**'
+            })
+        }
+        inputs.files(new File(repository, 'pubspec.lock'), new File(repository, '.dart_tool/package_config.json'))
+        ['app','runner','workspace','runner-contract'].each { module ->
+            dependsOn(':'+module+':compileReleaseKotlin', ':'+module+':compileReleaseJavaWithJavac')
+            inputs.files(new File(repository,'build/'+module+'/tmp/kotlin-classes/release'),
+                         new File(repository,'build/'+module+'/intermediates/javac/release/compileReleaseJavaWithJavac/classes'))
+        }
+        doLast {
+            def tools = new JsonSlurper().parse(config)
+            def args = [tools.python, new File(scripts,'build_reference.py'), '--compiled','--root',repository,
+                        '--output',layout.buildDirectory.file('agent-reference/project.sqlite').get().asFile,
+                        '--assets',generated.get().asFile]
+            ['dart','java','cgc','scip-config','scip-entry','asm','grammars'].each { key ->
+                if (tools[key]) args.addAll(['--'+key,tools[key]])
+            }
+            providers.exec { commandLine(args); workingDir(repository) }.result.get()
+        }
+    } else {
+        inputs.files(names.collect { new File(bundled,it) })
+        doLast {
+            def dest = generated.get().asFile
+            dest.mkdirs()
+            names.each { name ->
+                java.nio.file.Files.copy(new File(bundled,name).toPath(), new File(dest,name).toPath(),
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            }
+        }
+    }
+}
+androidComponents.onVariants(androidComponents.selector().all()) { variant ->
+    variant.sources.assets.addGeneratedSourceDirectory(prepare, { task -> task.assetDirectory })
+}

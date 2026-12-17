@@ -1,0 +1,63 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+
+// Read the final Android DSL after plugins and per-module Gradle scripts registered their sources.
+tasks.register('androidSourceInventory') {
+    doLast {
+        def repo = rootDir.parentFile.canonicalFile
+        def plugins = new JsonSlurper().parse(new File(repo, '.flutter-plugins-dependencies')).plugins.android
+        def pubProjects = plugins.collectEntries { [(it.name): new File(it.path, 'android').canonicalFile] }
+        def registrant = file('app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java').canonicalFile
+        def linked = file('toolchain/plugins/flutter_displaymode/android/src/main/java/com/ajinasokan/flutterdisplaymode/DisplayModePlugin.java').canonicalFile
+        def inputs = [:]
+        def modules = [:]
+        def record = { module, owner, set, source ->
+            def path = source.canonicalFile
+            def key = (path.toPath().startsWith(repo.toPath()) ? repo.toPath().relativize(path.toPath()) :
+                    path.toPath()).toString().replace(File.separator, '/')
+            def old = inputs[key]
+            if (old != null) {
+                if (old.owner != owner || old.module != module)
+                    throw new GradleException("Conflicting source ownership of " + path)
+                old.sourceSets.add(set)
+            } else {
+                inputs[key] = [module: module, owner: owner, sourceSets: [set] as TreeSet,
+                               lines: path.readLines('UTF-8').size()]
+            }
+        }
+        subprojects.each { p ->
+            def android = p.extensions.findByName('android')
+            if (android == null) throw new GradleException("Unclassified module " + p.path)
+            def thirdParty = pubProjects[p.name] == p.projectDir.canonicalFile &&
+                    !p.projectDir.canonicalFile.toPath().startsWith(repo.toPath())
+            modules[p.path] = [externalPlugin: thirdParty, sourceSets: [:]]
+            android.sourceSets.each { s ->
+                def roots = (s.java.srcDirs + s.kotlin.srcDirs).collect { it.canonicalFile }.unique()
+                modules[p.path].sourceSets[s.name] = roots.collect { it.path }
+                roots.each { dir ->
+                    def files = p.fileTree(dir) { include '**/*.java', '**/*.kt' }
+                    files.each { f ->
+                        def src = f.canonicalFile
+                        def test = s.name ==~ /(?:test|androidTest|testFixtures)(?:[A-Z].*)?/
+                        def category = test ? 'test' : 'production'
+                        if (thirdParty || src == linked) {
+                            category = test ? 'third-party-test' : 'third-party'
+                        } else if (src == new File(p.layout.buildDirectory.get().asFile,
+                                'generated/runner-plugins/dev/flutterlauncher/runner/RunnerPlugins.kt').canonicalFile || src == registrant || src == new File(p.layout.buildDirectory.get().asFile,
+                                'generated/linked-java/dev/flutterlauncher/home/GeneratedLinkedPlugins.java').canonicalFile) {
+                            category = 'generated'
+                        }
+                        if (src == linked && src.bytes.digest('SHA-256') != '936550a52446c779f8fb9f88835f52ede3906c1e9cfaad8a1888615e84105ba9')
+                            throw new GradleException('Recheck ownership of modified linked DisplayModePlugin')
+                        record(p.path, category, s.name, src)
+                    }
+                }
+            }
+            if (!thirdParty) {
+                p.fileTree('src') { include '**/*.c', '**/*.cpp', '**/*.h' }.each { record(p.path, 'native', 'jni', it) }
+            }
+        }
+        def output = providers.gradleProperty('inventoryOutput').get()
+        new File(output).setText(JsonOutput.prettyPrint(JsonOutput.toJson([modules: modules, files: inputs.sort()])), 'UTF-8')
+    }
+}

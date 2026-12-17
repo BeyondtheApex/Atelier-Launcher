@@ -1,0 +1,8 @@
+{
+  "capabilities": [
+    "display.activeMode",
+    "display.supportedModes",
+    "display.preferredMode",
+    "display.setPreferredMode"
+  ]
+}

@@ -1,0 +1,34 @@
+<resources>
+    <string name="preview_fixture_slow">延迟返回样本</string>
+    <string name="preview_fixture_timeout">模拟超时</string>
+    <string name="preview_fixture_interrupted">模拟中断</string>
+    <string name="runner_preview_disclosure">允许本次预览读取所选设备数据吗？以开发应用共享 UID 运行的代码均可读取交付给预览的数据。</string>
+    <string name="preview_contacts_source">联系人数据来源</string>
+    <string name="preview_contacts_sample">示例联系人</string>
+    <string name="preview_contacts_many">200 个示例联系人</string>
+    <string name="preview_contacts_empty">空通讯录</string>
+    <string name="preview_contacts_denied">模拟拒绝授权</string>
+    <string name="preview_contacts_missing">缺少夹具</string>
+    <string name="preview_contacts_device">设备联系人</string>
+    <string name="preview_contacts_current">%1$s（当前）</string>
+    <string name="preview_calendar_source">日历数据来源</string>
+    <string name="preview_calendar_sample">示例日程（2026 年 1 月）</string>
+    <string name="preview_calendar_many">200 条示例日程（2026 年）</string>
+    <string name="preview_calendar_empty">空日历</string>
+    <string name="preview_calendar_device">设备日历</string>
+    <string name="preview_storage_source">存储数据源</string>
+    <string name="preview_storage_sample">模拟配置和键值</string>
+    <string name="preview_storage_draft">本次预览的配置副本</string>
+    <string name="preview_apps_source">应用目录数据源</string>
+    <string name="preview_apps_sample">三个示例应用</string>
+    <string name="preview_apps_many">200 个示例应用</string>
+    <string name="preview_apps_empty">空应用目录</string>
+    <string name="preview_apps_device">设备应用目录与快捷方式</string>
+    <string name="preview_sensor_source">传感器数据来源</string>
+    <string name="preview_sensor_sample">模拟加速度计</string>
+    <string name="preview_sensor_empty">空传感器列表</string>
+    <string name="preview_sensor_device">设备传感器</string>
+    <string name="preview_widgets_source">小组件数据源</string>
+    <string name="preview_widgets_sample">模拟时钟小组件</string>
+    <string name="preview_widgets_device">设备小组件提供方</string>
+</resources>

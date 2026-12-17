@@ -1,0 +1,240 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
+
+// Inspect the packaged artifact, including native libraries supplied by future plugins.
+def sdkPaths = new Properties()
+rootProject.file('local.properties').withInputStream { sdkPaths.load(it) }
+def sdk = new File(sdkPaths.getProperty('sdk.dir'))
+def flutterSdk = new File(sdkPaths.getProperty('flutter.sdk'))
+def workspace = rootProject.projectDir.parentFile
+def inputSources = fileTree(workspace) {
+    include 'lib/**', 'assets/**', 'default-project/android-res/**', 'packages/*/lib/**', 'packages/*/pubspec.yaml',
+            'packages/*/launcher.json', 'l10n.yaml', 'android/toolchain/gen_l10n.dart.in', 'pubspec.yaml', 'pubspec.lock', 'launcher.json',
+            'android/app/src/**', 'android/app/*.gradle*', 'android/app/proguard-rules.pro',
+            'android/linked-plugins/**', 'android/runner/src/**', 'android/runner/*.gradle*', 'android/runner-contract/src/**',
+            'android/runner-contract/*.gradle*', 'android/workspace/src/**', 'android/workspace/*.gradle*',
+            'android/settings.gradle.kts', 'android/*.gradle*', 'android/gradle.properties', 'android/gradle/wrapper/**',
+            'android/toolchain/compiler-inputs.sha256', 'android/toolchain/qemu-x64.lock.json', 'android/toolchain/sqlite/**',
+            'android/toolchain/plugins/**', 'android/toolchain/starter/**', 'android/toolchain/vm-service-unix.patch',
+            'android/toolchain/runtime/**'
+    exclude '**/GeneratedPluginRegistrant.java'
+}
+def sha = { File file ->
+    def digest = MessageDigest.getInstance('SHA-256')
+    file.withInputStream { stream ->
+        byte[] buffer = new byte[65536]
+        for (int n; (n = stream.read(buffer)) != -1;) digest.update(buffer, 0, n)
+    }
+    digest.digest().encodeHex().toString()
+}
+
+def verifyPlugin = { ZipFile apk, spec ->
+    def path = 'assets/plugins/' + spec.name + '.zip'
+    def members = new TreeMap<String, byte[]>()
+    new ZipInputStream(apk.getInputStream(apk.getEntry(path))).withCloseable { plugin ->
+        for (def entry = plugin.nextEntry; entry != null; entry = plugin.nextEntry) {
+            if (!entry.directory && members.put(entry.name, plugin.readAllBytes()) != null)
+                throw new GradleException("Duplicate plugin member: $path!/${entry.name}")
+        }
+    }
+    def pin = MessageDigest.getInstance('SHA-256')
+    members.each { name, bytes ->
+        def key = name.getBytes('UTF-8')
+        pin.update(ByteBuffer.allocate(4).putInt(key.length).array())
+        pin.update(key)
+        pin.update(ByteBuffer.allocate(8).putLong(bytes.length).array())
+        pin.update(bytes)
+    }
+    if (pin.digest().encodeHex().toString() != spec.sha256 ||
+            !members['LICENSE'] || !members[spec.entry] || !members['launcher.json'])
+        throw new GradleException("Packaged plugin does not match registry: $path")
+}
+
+def verifyLibraries = { ZipFile zip, machines, alignment ->
+    def libraries = zip.entries().findAll { it.name ==~ /lib\/[^\/]+\/[^\/]+\.so/ }
+    if (libraries.collect { it.name.split('/')[1] }.toSet() != machines.keySet())
+        throw new GradleException('Expected ARM64 and x86_64 in the release APK')
+    libraries.each { entry ->
+        zip.getInputStream(entry).withCloseable { stream ->
+            def header = ByteBuffer.wrap(stream.readNBytes(64)).order(ByteOrder.LITTLE_ENDIAN)
+            def abi = entry.name.split('/')[1]
+            if (header.remaining() != 64 || header.getInt(0) != 0x464c457f ||
+                    header.get(4) != 2 || header.get(5) != 1 || header.getShort(18) != machines[abi])
+                throw new GradleException("Invalid ELF identity: ${entry.name}")
+            long offset = header.getLong(32)
+            int size = Short.toUnsignedInt(header.getShort(54)), count = Short.toUnsignedInt(header.getShort(56))
+            if (offset < 64 || size < 56 || count == 0 || offset + (long)size * count > entry.size)
+                throw new GradleException("Invalid ELF program headers: ${entry.name}")
+            stream.skipNBytes(offset - 64)
+            long minimum = Long.MAX_VALUE
+            count.times {
+                def ph = ByteBuffer.wrap(stream.readNBytes(size)).order(ByteOrder.LITTLE_ENDIAN)
+                if (ph.getInt(0) == 1) {
+                    long pages = ph.getLong(48)
+                    if (pages < 16384 || Long.bitCount(pages) != 1 ||
+                            (ph.getLong(8) - ph.getLong(16)) % pages != 0)
+                        throw new GradleException("Misaligned PT_LOAD: ${entry.name}")
+                    minimum = Math.min(minimum, pages)
+                }
+            }
+            if (minimum == Long.MAX_VALUE) throw new GradleException("No loadable segment: ${entry.name}")
+            alignment[entry.name] = minimum
+        }
+    }
+}
+
+def splitApks = { File outputDirectory, String unit ->
+    def metadataFile = new File(outputDirectory, 'output-metadata.json')
+    if (!metadataFile.isFile()) throw new GradleException("Missing ${unit} output metadata: ${metadataFile}")
+    def metadata = new JsonSlurper().parse(metadataFile)
+    def result = [:]
+    metadata.elements.each { element ->
+        def abi = element.filters.find { it.filterType.toString() == 'ABI' }?.value
+        if (!abi || !element.outputFile) throw new GradleException("Missing ABI output for ${unit}")
+        def apk = new File(metadataFile.parentFile, element.outputFile)
+        if (!apk.isFile()) throw new GradleException("Missing ${unit} APK: ${apk}")
+        if (result.put(abi, apk) != null) throw new GradleException("Duplicate ${unit} APK for ${abi}")
+    }
+    if (result.keySet() != ['arm64-v8a', 'x86_64'] as Set)
+        throw new GradleException("Expected arm64-v8a and x86_64 ${unit} APKs, got ${result.keySet()}")
+    result
+}
+
+tasks.register('verifyLauncherApk') {
+    dependsOn('assembleRelease', ':runner:assembleRelease', ':runner:verifyReleasePairPermissions')
+    doLast {
+        def appApks = splitApks(layout.buildDirectory.dir('outputs/apk/release').get().asFile, 'Home')
+        def runnerApks = splitApks(rootProject.project(':runner').layout.buildDirectory.dir('outputs/apk/release').get().asFile, 'runner')
+        def inputs = new JsonSlurper().parse(rootProject.file('toolchain/qemu-x64.lock.json'))
+        def machines = ['arm64-v8a': 183, 'x86_64': 62]
+        def alignment = [:]
+        def marker
+        machines.each { abi, machine ->
+            def apk = appApks[abi]
+            new ZipFile(apk).withCloseable { zip ->
+                def required = ['libapp.so', 'libflutter.so',
+                                'liblauncher_database.so', 'liblauncher_layer.so']
+                def compilerLibraries = inputs.collectMany { it.files.values().toList() } + ['libqemu_x64host.so', 'libflutter_preview.so']
+                compilerLibraries.each {
+                    if (zip.getEntry("lib/${abi}/${it}")) throw new GradleException("Compiler library in Home APK: ${it}")
+                }
+                required.each { if (!zip.getEntry("lib/${abi}/${it}")) throw new GradleException("Missing ${abi}/${it}") }
+                verifyLibraries(zip, [(abi): machine], alignment)
+                if (zip.entries().any { it.name.startsWith('assets/starter/') }) throw new GradleException('Unpacked starter project in Home')
+                ['default-project.zip', 'starter-project.zip', 'offline-catalog.zip', 'offline-pub.zip', 'compiler-3.50.1.zip',
+                 'shell-fonts/materialicons-regular.otf'].each {
+                    if (zip.getEntry('assets/' + it)) throw new GradleException("Development archive in Home APK: $it")
+                }
+                ['compiler-notices.zip','development-inputs.sha256',
+                 'host-api.json','builtin-declarations.json','sqlite-notice.txt',
+                 'dart-catalog.json'].each {
+                    if ((zip.getEntry('assets/' + it)?.size ?: 0) <= 0) throw new GradleException("Missing asset: $it")
+                }
+                linkedPlugins.each { spec ->
+                    if (zip.getEntry("assets/plugins/${spec.name}.zip")) throw new GradleException("Development plugin sources in Home")
+                    def notice = zip.getEntry("assets/plugin-notices/${spec.name}/LICENSE")
+                    def expected = rootProject.file("toolchain/plugins/${spec.name}/LICENSE")
+                    if (!notice || !zip.getInputStream(notice).withCloseable { Arrays.equals(it.bytes, expected.bytes) })
+                        throw new GradleException("Missing or incorrect Home plugin license: ${spec.name}")
+                }
+                ['cl100k_base','o200k_base','p50k_base','r50k_base'].each { encoding ->
+                    if ((zip.getEntry("com/knuddels/jtokkit/${encoding}.tiktoken")?.size ?: 0) <= 0)
+                        throw new GradleException("Missing offline tokenizer vocabulary: $encoding")
+                }
+                def catalog = zip.getInputStream(zip.getEntry('assets/dart-catalog.json')).withCloseable { new JsonSlurper().parse(it) }
+                if (!catalog*.name.containsAll(['flutter_localizations', 'intl']))
+                    throw new GradleException('Localization packages missing from offline catalog')
+                def licenses = catalog.collectMany { it.licenses }.toSet()
+                licenses.removeAll { zip.getEntry('assets/' + it) != null }
+                def currentMarker = zip.getInputStream(zip.getEntry('assets/development-inputs.sha256')).withCloseable { it.text }
+                if (marker == null) marker = currentMarker
+                if (marker != currentMarker) throw new GradleException('Home ABI APKs have different development markers')
+                if (licenses || catalog.any { !it.name || !it.version || !it.importUri })
+                    throw new GradleException("Invalid bundled Dart directory or missing licenses: $licenses")
+            }
+        }
+        def runnerAlignment = [:]
+        def previewEngines = [:]
+        machines.each { abi, machine ->
+            def runner = runnerApks[abi]
+            new ZipFile(runner).withCloseable { zip ->
+                verifyLibraries(zip, [(abi): machine], runnerAlignment)
+                def required = inputs.collectMany { it.files.values().toList() }.toSet()
+                if (abi == 'x86_64') { required.remove('libqemux64.so'); required.add('libqemu_x64host.so') }
+                required.addAll(['libflutter_preview.so', 'libflutter.so', 'liblauncher_layer.so'])
+                if (abi == 'arm64-v8a') required.addAll(['libdart_gen_snapshot.so', 'libdart_preview_runtime.so', 'libdart_preview_frontend.so'])
+                def previewDirectory = providers.gradleProperty('previewEngineDir').getOrElse('../build/dual-apk/preview-engines')
+                def built = new JsonSlurper().parse(new File(rootProject.file(previewDirectory), "${abi}/build.json"))
+                def engineEntry = zip.getEntry("lib/${abi}/libflutter_preview.so")
+                if (!engineEntry || zip.getInputStream(engineEntry).withCloseable {
+                    it.bytes.digest('SHA-256') } != built.library)
+                    throw new GradleException("Packaged preview engine differs from build receipt: ${abi}")
+                previewEngines[abi] = built
+                required.each { if (!zip.getEntry("lib/${abi}/${it}")) throw new GradleException("Missing runner ${abi}/${it}") }
+                ['offline-pub.zip', 'offline-catalog.zip', 'default-project.zip', 'compiler-notices.zip',
+                 'compiler-3.50.1.zip', 'shell-fonts/materialicons-regular.otf', 'shell-fonts/materialicons_license.txt'].each { asset ->
+                    if ((zip.getEntry("assets/${asset}")?.size ?: 0) <= 0) throw new GradleException("Missing runner asset ${asset}")
+                }
+                def archives = zip.entries().findAll { !it.directory && it.name.startsWith('assets/plugins/') }*.name.sort()
+                if (archives != linkedPlugins.collect { 'assets/plugins/' + it.name + '.zip' }.sort())
+                    throw new GradleException("Packaged plugin archives disagree with registry: $archives")
+                linkedPlugins.each { verifyPlugin(zip, it) }
+                def runnerMarker = zip.getInputStream(zip.getEntry('assets/development-inputs.sha256')).withCloseable { it.text }
+                if (runnerMarker != marker) throw new GradleException('Development archives do not match the Home APK')
+                def markers = marker.readLines()
+                ['default-project.zip', 'offline-catalog.zip', 'starter-project.zip'].eachWithIndex { name, index ->
+                    def digest = MessageDigest.getInstance('SHA-256')
+                    zip.getInputStream(zip.getEntry('assets/' + name)).withCloseable { stream ->
+                        byte[] buffer = new byte[65536]
+                        for (int n; (n = stream.read(buffer)) != -1;) digest.update(buffer, 0, n)
+                    }
+                    if (markers[index] != digest.digest().encodeHex().toString()) throw new GradleException("Wrong runner archive: $name")
+                }
+                def requiredSources = ['l10n.yaml', 'lib/l10n/app_en.arb', 'lib/l10n/app_zh.arb'] as Set
+                new ZipInputStream(zip.getInputStream(zip.getEntry('assets/default-project.zip'))).withCloseable { project ->
+                    for (def entry = project.nextEntry; entry != null; entry = project.nextEntry) requiredSources.remove(entry.name)
+                }
+                if (requiredSources) throw new GradleException("Missing bundled project inputs: $requiredSources")
+            }
+        }
+        def signer = android.buildTypes.release.signingConfig
+        // Derive the expected public certificate from the selected keystore. No passwords enter the report.
+        def ks = KeyStore.getInstance(signer.storeFile, signer.storePassword.toCharArray())
+        def cert = MessageDigest.getInstance('SHA-256').digest(ks.getCertificate(signer.keyAlias).encoded).encodeHex().toString()
+        def cli = new File(sdk, "build-tools/${android.buildToolsVersion}/lib/apksigner.jar")
+        (appApks.values() + runnerApks.values()).each { artifact ->
+            def report = providers.javaexec {
+                classpath(cli)
+                minHeapSize = '16m'
+                maxHeapSize = '256m'
+                jvmArgs '-XX:+UseSerialGC'
+                mainClass.set('com.android.apksigner.ApkSignerTool')
+                args('verify','--print-certs',artifact.absolutePath)
+            }.standardOutput.asText.get()
+            def certificates = (report =~ /(?im)^Signer #\d+ certificate SHA-256 digest:\s*([0-9a-f]+)\s*$/)
+                    .collect { it[1].toLowerCase(Locale.ROOT) }
+            if (certificates != [cert])
+                throw new GradleException('APK signer does not match the selected keystore')
+        }
+        def hashes = new TreeMap<String,String>()
+        inputSources.files.each { file -> hashes[workspace.toPath().relativize(file.toPath()).toString().replace('\\','/')] = sha(file) }
+        def apks = new TreeMap<String, Map<String, String>>()
+        machines.keySet().each { abi ->
+            apks[abi] = [app: sha(appApks[abi]), runner: sha(runnerApks[abi])]
+        }
+        def receipt = [apks:apks, runnerLoadAlignment:runnerAlignment, signer:cert, signing:signer.name,
+                engine:new File(flutterSdk,'bin/cache/engine.stamp').text.trim(), previewEngines:previewEngines,
+                source:MessageDigest.getInstance('SHA-256').digest(JsonOutput.toJson(hashes).getBytes('UTF-8')).encodeHex().toString(),
+                sources:hashes, loadAlignment:alignment]
+        def output = layout.buildDirectory.file('reports/launcher/release.json').get().asFile
+        output.parentFile.mkdirs()
+        output.setText(JsonOutput.prettyPrint(JsonOutput.toJson(receipt)) + '\n','UTF-8')
+        logger.lifecycle("Verified split release APKs ${apks}, signer ${cert}, receipt ${output}")
+    }
+}

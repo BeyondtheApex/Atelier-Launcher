@@ -1,0 +1,25 @@
+<resources>
+    <string name="formal_saved_build">Published AOT · %1$s</string>
+    <string name="backup_builtin_formal">Back up built-in desktop profiles</string>
+    <string name="restore_builtin_profiles">Restore built-in desktop profiles</string>
+    <string name="runner_disk_sample">Runner allocated bytes · projects %1$d · compiler %2$d · cache %3$d · candidates %4$d · sessions %5$d · staging %6$d · history %7$d</string>
+    <string name="runner_disk_unavailable">Runner disk sample unavailable</string>
+    <string name="runner_absent">Development runner is not installed</string>
+    <string name="runner_identity_mismatch">Development runner signature or UID mismatch</string>
+    <string name="runner_unavailable">Development runner unavailable</string>
+    <string name="runner_protocol_mismatch">Development runner protocol version mismatch</string>
+    <string name="runner_resource_sample">Runner UID %1$d · APK %2$s · service process %3$d PSS %4$s · UID PSS %6$s · %5$s</string>
+    <string name="formal_confirm_title">Publish desktop</string>
+    <string name="formal_confirm_message">Project %1$s\nBuild %2$s\nPrivate copy SHA-256\n%3$s\n\nThis AOT build will run with the Home app’s identity and access, including native code.</string>
+    <string name="formal_confirm_accept">Use this build</string>
+    <string name="backup_invalid_history">The backup contains damaged or missing workspace history. Select a complete backup and retry.</string>
+    <string name="preview_agent_model">Preview Agent model</string>
+    <string name="preview_agent_off">Disable preview Agent</string>
+    <string name="preview_agent_select">Choose a model in the preview tools.</string>
+    <string name="preview_agent_disclosure">This preview can send messages to %1$s and read replies. Available project tools: %2$s.</string>
+    <string name="preview_runner_tools_only">Register Dart tools in the project preview.</string>
+    <string name="preview_haptic_source">Haptic data source</string>
+    <string name="preview_haptic_sample">Simulated vibration</string>
+    <string name="preview_haptic_device">Device vibration</string>
+    <string name="preview_project_change">Apply this preview request to the project?</string>
+</resources>

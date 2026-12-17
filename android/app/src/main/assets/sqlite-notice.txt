@@ -1,0 +1,6 @@
+SQLite 3.54.1
+https://sqlite.org/copyright.html
+
+SQLite is in the public domain. The SQLite source code has been dedicated to
+the public domain by its authors. The source distribution is included in
+android/toolchain/sqlite/sqlite-amalgamation-3540100.zip.

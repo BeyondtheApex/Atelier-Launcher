@@ -1,0 +1,1 @@
+<resources><style name="ManagementTheme" parent="StudioPage"><item name="android:windowLightNavigationBar">@bool/studio_light_bars</item></style></resources>
