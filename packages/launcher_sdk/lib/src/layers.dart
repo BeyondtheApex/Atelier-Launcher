@@ -154,6 +154,19 @@ class LayerIpc {
   }
 }
 
+/// Android dynamic color styles. Availability depends on the system image.
+enum WallpaperThemeStyle {
+  tonalSpot('TONAL_SPOT'),
+  spritz('SPRITZ'),
+  vibrant('VIBRANT'),
+  expressive('EXPRESSIVE'),
+  rainbow('RAINBOW'),
+  fruitSalad('FRUIT_SALAD');
+
+  const WallpaperThemeStyle(this.androidName);
+  final String androidName;
+}
+
 class LiveWallpaper {
   static const _bridge = MethodChannel('dev.flutterlauncher/live-wallpaper');
   static final _events = StreamController<MethodCall>.broadcast();
@@ -187,6 +200,20 @@ class LiveWallpaper {
     }
   }
 
-  static Future<void> color(int argb) =>
-      _bridge.invokeMethod<void>('color', argb);
+  /// Report a single seed. Hosts with system theme access can also set the
+  /// optional style. Omit it to preserve the user's existing style.
+  static Future<void> color(int argb, {WallpaperThemeStyle? style}) async {
+    if (style != null) {
+      try {
+        await _bridge.invokeMethod<void>('themeColor', {
+          'color': argb,
+          'style': style.androidName,
+        });
+        return;
+      } on MissingPluginException {
+        // Older hosts only support a seed.
+      }
+    }
+    await _bridge.invokeMethod<void>('color', argb);
+  }
 }
