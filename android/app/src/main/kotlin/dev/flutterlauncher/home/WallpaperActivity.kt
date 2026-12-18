@@ -7,6 +7,9 @@ import android.graphics.Bitmap
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -111,6 +114,7 @@ class WallpaperActivity : ComponentActivity() {
                 setResult(RESULT_FIRST_USER, Intent().putExtra("error", model.failureCode).putExtra("message", model.message))
             }
         }
+        BackHandler(frame != null || requested) { requested = false; frame = null }
         val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val panelHeight = maxHeight * .60f
@@ -120,9 +124,9 @@ class WallpaperActivity : ComponentActivity() {
                         Modifier.matchParentSize(), contentScale = ContentScale.Crop)
                 }
             }
-            frame?.let {
-                Image(it.asImageBitmap(), stringResource(R.string.wallpaper_flutter_preview),
-                    Modifier.matchParentSize(), contentScale = ContentScale.Fit)
+            Crossfade(frame, modifier = Modifier.matchParentSize(), label = "desktop preview") { image ->
+                if (image != null) Image(image.asImageBitmap(), stringResource(R.string.wallpaper_flutter_preview),
+                    Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
             }
             Spacer(Modifier.align(Alignment.TopCenter).fillMaxWidth()
                 .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .56f), Color.Transparent)))
@@ -130,10 +134,7 @@ class WallpaperActivity : ComponentActivity() {
             Row(Modifier.align(Alignment.TopCenter).fillMaxWidth()
                 .windowInsetsPadding(bars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                 .padding(horizontal = 14.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceBetween) {
-                FilledIconButton(onClick = ::finish, colors = wallpaperIconColors()) {
-                    Icon(painterResource(R.drawable.agent_back), stringResource(R.string.ui_back))
-                }
+                horizontalArrangement = Arrangement.End) {
                 FilledIconToggleButton(checked = frame != null, enabled = !requested && draft != null,
                     onCheckedChange = { show ->
                         if (show) {
@@ -155,7 +156,7 @@ class WallpaperActivity : ComponentActivity() {
                     .windowInsetsPadding(bars.only(WindowInsetsSides.Horizontal)))
                 Surface(shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
                     tonalElevation = 4.dp, modifier = Modifier.fillMaxWidth()) {
-                    Column(Modifier.windowInsetsPadding(bars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))) {
+                    Column(Modifier.windowInsetsPadding(bars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)).animateContentSize()) {
                         TextButton(onClick = { menu = !menu }, modifier = Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.wallpaper_activity_name))
                             Spacer(Modifier.width(8.dp))
@@ -222,9 +223,6 @@ class WallpaperActivity : ComponentActivity() {
                 confirmButton = { Button(onClick = ::finish) { Text(stringResource(R.string.ui_done)) } })
         }
     }
-
-    @Composable private fun wallpaperIconColors() = IconButtonDefaults.filledIconButtonColors(
-        containerColor = Color.Black.copy(alpha = .60f), contentColor = Color.White)
 
     @Composable private fun Adjustment(title: Int, value: Double, range: ClosedFloatingPointRange<Float> = 0f..1f, change: (Double) -> Unit) {
         val label = stringResource(title)

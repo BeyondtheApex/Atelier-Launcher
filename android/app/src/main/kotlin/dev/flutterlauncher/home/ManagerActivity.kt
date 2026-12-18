@@ -58,9 +58,7 @@ class ManagerActivity : ComponentActivity() {
         shell = WorkspaceWindow(this) { Screen() }
         if (selected == null) {
             shell.subtitle(R.string.workspace_intro)
-            shell.menuAction(R.drawable.studio_terminal, R.string.launcher_link_title) { go(LauncherLinkActivity::class.java) }
-            shell.action(R.drawable.studio_sliders, R.string.workspace_project_settings, false, ::desktopSettings)
-            shell.action(R.drawable.studio_download, R.string.workspace_import, false) { pickArchive(null) }
+            shell.action(R.drawable.studio_computer, R.string.launcher_link_title, false) { go(LauncherLinkActivity::class.java) }
             shell.action(R.drawable.studio_plus, R.string.workspace_new, true) { naming = true }
         }
         ManagerWindow.installShell(this, shell)
@@ -92,17 +90,6 @@ class ManagerActivity : ComponentActivity() {
     }
     private fun choose(title: Int, rows: List<Pair<String, () -> Unit>>) { options = getString(title) to rows }
     private fun action(label: Int, run: () -> Unit) = getString(label) to run
-
-    private fun desktopSettings() {
-        choose(R.string.workspace_project_settings, buildList {
-            add(action(R.string.ui_choose_default_launcher) { HomeRole.choose(this@ManagerActivity, 81) })
-            add(action(R.string.open_wallpaper) { WallpaperDeployment.open(this@ManagerActivity) })
-            ProfileStore(this@ManagerActivity).use { DesktopDeployment.get(it.readableDatabase, WallpaperDeployment.PREVIOUS) }?.let { prior ->
-                add(action(R.string.previous_wallpaper) { WallpaperDeployment.review(this@ManagerActivity, prior.project(), prior.build()) })
-            }
-            model.library?.previous?.let { prior -> add(action(R.string.ui_switch_to_previous_desktop) { CapabilityReviewDialog.reviewDesktopSwitch(this@ManagerActivity, prior) }) }
-        })
-    }
 
     private fun chooseMode(item: ProjectItem, compile: Boolean) {
         val modes = resources.getStringArray(R.array.studio_preview_modes)
@@ -164,7 +151,6 @@ class ManagerActivity : ComponentActivity() {
             if (item != null) {
                 val own = item.previews.firstOrNull { it.task.taskInfo?.id == taskId }
                 shell.clearActions()
-                shell.addBack(::finish)
                 shell.title(if (builds) getString(R.string.ui_build_and_debug) else item.name)
                 shell.subtitle(when {
                     builds -> item.name
@@ -192,26 +178,42 @@ class ManagerActivity : ComponentActivity() {
             model.openedTask?.let { (id, task) -> model.openedTask = null; go(BuildActivity::class.java, id) { it.putExtra("task", task) } }
             model.openedProject?.let { id -> model.openedProject = null; go(ManagerActivity::class.java, id) }
         }
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            if (model.busy && data == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (model.notice.isNotEmpty()) Text(model.notice)
-            model.runnerProblem?.let { PreviewRunnerStatus(it) }
-            if (data == null && !model.busy) TextButton(onClick = { model.refresh(selected) }) { Text(stringResource(R.string.ui_reload_projects)) }
-            if (data != null && selected == null) WorkspaceSection(R.string.workspace_library) {
-                val names = data.items.groupingBy { it.name }.eachCount()
-                for (entry in data.items) {
-                    val name = entry.name + if ((names[entry.name] ?: 0) > 1) " · " + entry.id.take(8) else ""
-                    val detail = if (entry.published != null) stringResource(R.string.formal_saved_build, entry.published.build().take(8))
-                        else if (entry.source == null) stringResource(R.string.studio_builtin_summary, entry.profiles)
-                        else stringResource(R.string.studio_project_summary, entry.files, entry.profiles)
-                    WorkspaceRow(R.drawable.studio_layers, name, detail, { go(ManagerActivity::class.java, entry.id) },
-                        if (data.current.project() == entry.id) stringResource(R.string.workspace_active) else if (entry.jit) "JIT" else "AOT")
+        RunnerPage(model.runnerProblem, probe = selected == null, showStatus = selected == null || model.runnerProblem != null) {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                if (model.busy && data == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (model.notice.isNotEmpty()) Text(model.notice)
+                if (data == null && !model.busy) TextButton(onClick = { model.refresh(selected) }) { Text(stringResource(R.string.ui_reload_projects)) }
+                if (data != null && selected == null) WorkspaceSection(R.string.workspace_library) {
+                    val names = data.items.groupingBy { it.name }.eachCount()
+                    for (entry in data.items) {
+                        val name = entry.name + if ((names[entry.name] ?: 0) > 1) " · " + entry.id.take(8) else ""
+                        val detail = if (entry.published != null) stringResource(R.string.formal_saved_build, entry.published.build().take(8))
+                            else if (entry.source == null) stringResource(R.string.studio_builtin_summary, entry.profiles)
+                            else stringResource(R.string.studio_project_summary, entry.files, entry.profiles)
+                        WorkspaceRow(R.drawable.studio_layers, name, detail, { go(ManagerActivity::class.java, entry.id) },
+                            if (data.current.project() == entry.id) stringResource(R.string.workspace_active) else if (entry.jit) "JIT" else "AOT")
+                    }
+                    data.damaged.forEach { id -> WorkspaceRow(R.drawable.studio_clock, stringResource(R.string.ui_repair_project) + id.take(8), "", {
+                        go(WorkspaceHistoryActivity::class.java, id)
+                    }) }
+                } else if (item != null && data != null) {
+                    if (builds) History(item, data.history) else Details(item, data)
                 }
-                data.damaged.forEach { id -> WorkspaceRow(R.drawable.studio_clock, stringResource(R.string.ui_repair_project) + id.take(8), "", {
-                    go(WorkspaceHistoryActivity::class.java, id)
-                }) }
-            } else if (item != null && data != null) {
-                if (builds) History(item, data.history) else Details(item, data)
+                if (selected == null && (data?.previous != null || data?.previousWallpaper != null)) {
+                    WorkspaceSection(R.string.workspace_previous) {
+                        data.previous?.let { prior ->
+                            TextButton(onClick = { CapabilityReviewDialog.reviewDesktopSwitch(this@ManagerActivity, prior) }) {
+                                Text(stringResource(R.string.ui_switch_to_previous_desktop))
+                            }
+                        }
+                        data.previousWallpaper?.let { prior ->
+                            TextButton(onClick = { WallpaperDeployment.review(this@ManagerActivity, prior.project(), prior.build()) }) {
+                                Text(stringResource(R.string.previous_wallpaper))
+                            }
+                        }
+                    }
+                }
+                if (selected != null && model.runnerProblem == null) Spacer(Modifier.height(58.dp))
             }
         }
         options?.let { (title, choices) ->
@@ -226,6 +228,13 @@ class ManagerActivity : ComponentActivity() {
             WorkspaceDialog(onDismissRequest = { naming = false }, title = { Text(stringResource(if (item == null) R.string.ui_new_blank_project else R.string.ui_copy_source_and_dependencies)) },
                 text = { OutlinedTextField(name, { if (it.length <= 128) name = it }, singleLine = true, label = { Text(stringResource(R.string.ui_project_name)) }) },
                 confirmButton = { Button(enabled = name.isNotBlank() && !model.busy, onClick = { naming = false; model.create(selected, item?.id, name) }) { Text(stringResource(R.string.ui_save)) } },
+                leadingButton = if (selected != null) null else ({
+                    OutlinedButton(enabled = !model.busy, onClick = { naming = false; pickArchive(null) }) {
+                        Glyph(R.drawable.studio_download)
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.workspace_import))
+                    }
+                }),
                 dismissButton = { Close { naming = false } })
         }
     }

@@ -1,11 +1,20 @@
 <resources>
-    <string name="runner_bind_rejected">系统拒绝启动开发运行器。vivo 手机上，请在「关联启动」中允许「搜索桌面」拉起「桌面开发运行器」。</string>
-    <string name="runner_start_rejected">系统拒绝启动开发运行器。</string>
-    <string name="runner_associated_startup_help">在系统设置的权限管理中找到「关联启动」，允许「搜索桌面」拉起「桌面开发运行器」，然后返回本页。</string>
-    <string name="runner_startup_help">请确认「桌面开发运行器」已启用。如果手机提供「自启动」或「关联启动」设置，请允许「搜索桌面」启动运行器。</string>
-    <string name="runner_open_startup_settings">打开启动设置</string>
-    <string name="runner_open_app_settings">打开运行器应用设置</string>
-    <string name="runner_startup_settings_unavailable">无法打开系统设置，请在手机设置中查找「桌面开发运行器」。</string>
+    <string name="runner_bind_rejected">系统阻止了开发运行器启动。</string>
+    <string name="runner_startup_help">请先检查运行器的电池设置，手机提供启动管理时再核对启动权限。</string>
+    <string name="link_setup">正在重连，请检查运行器的启动和电池设置。</string>
+    <string name="runner_connected">已连接</string>
+    <string name="runner_checking">检查中</string>
+    <string name="runner_missing">未安装</string>
+    <string name="runner_failed">连接异常</string>
+    <string name="runner_start">关联启动</string>
+    <string name="runner_battery">后台运行</string>
+    <string name="runner_auto">自启动</string>
+    <string name="runner_check">去设置核对</string>
+    <string name="runner_reachable">可正常连接</string>
+    <string name="runner_exempt">已免电池优化</string>
+    <string name="runner_request">未豁免 · 去设置</string>
+    <string name="runner_optional">按需设置</string>
+    <string name="runner_startup_settings_unavailable">系统未开放此入口，可在系统设置中搜索相关选项。</string>
     <string name="launcher_link_title">电脑连接</string>
     <string name="launcher_link_listening">等待已配对的电脑连接</string>
     <string name="agent_remote_access">允许远程 Agent 访问</string>
@@ -20,14 +29,13 @@
     <string name="link_none">暂无</string>
     <string name="link_launch_blocked">如果系统阻止后台打开预览，请在系统设置中允许「搜索桌面」后台弹出界面或显示在其他应用上层。请保持手机解锁。</string>
     <string name="link_overlay_settings">显示在其他应用上层</string>
-    <string name="link_setup">运行器连接失败，正在重试。请在「电脑连接 → 后台连接设置」检查关联启动和后台耗电权限。</string>
     <string name="launcher_link_pair">生成配对码</string>
     <string name="launcher_link_revoke">撤销配对</string>
     <string name="launcher_link_copy">复制配对码</string>
     <string name="launcher_link_code">显示或隐藏配对码</string>
     <string name="launcher_link_error">电脑连接启动失败，请检查局域网权限。</string>
     <string name="launcher_link_background_settings">后台连接设置</string>
-    <string name="launcher_link_background_help">如果切到后台后无法连接，请检查两个应用的电量设置，允许后台运行。</string>
-    <string name="launcher_link_background_vivo">请在两个应用的「电量 → 后台耗电管理」中选择「允许后台耗电」。</string>
-    <string name="launcher_link_open_home_settings">打开搜索桌面应用设置</string>
+    <string name="runner_connected_help">当前连接正常，切到后台后经常断开时再检查电池设置。</string>
+    <string name="runner_skip">可跳过</string>
+    <string name="runner_no_link">无直达入口</string>
 </resources>

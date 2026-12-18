@@ -80,6 +80,7 @@ SDK 每个操作的项目作用域、数据类别、委托属性和显式 Androi
 | `android.permission.ACCESS_NETWORK_STATE` | 查询网络可用状态。普通权限。 |
 | `android.permission.ACCESS_WIFI_STATE` | 查询系统允许公开的 Wi-Fi 状态。普通权限。 |
 | `android.permission.CHANGE_WIFI_MULTICAST_STATE` | 插件可申请 Wi-Fi 多播锁，例如用于局域网服务发现。普通权限。 |
+| `android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | 用户点按后台运行时请求系统确认运行器的电池优化豁免。主包同步声明，授权对象为运行器。 |
 | `android.permission.WAKE_LOCK` | 需要时由运行代码限时持有并释放 CPU 唤醒锁。普通权限。 |
 | `android.permission.VIBRATE` | 允许所在包直接振动；Launcher 的 `haptics.*` 仍支持主包托管和模拟。普通权限。 |
 | `android.permission.ACCESS_LOCAL_NETWORK` | API 37 的局域网运行时权限。运行器直接访问局域网时需获得自身授权；主包调试面板申请的权限属于主包。 |

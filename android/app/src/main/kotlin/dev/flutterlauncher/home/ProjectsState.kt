@@ -15,7 +15,7 @@ internal data class ProjectItem(val id: String, val name: String, val source: Sh
     val published: DesktopDeployment.Version? = null, val targets: Set<String> = emptySet())
 internal data class ProjectLibrary(val items: List<ProjectItem>, val damaged: List<String>, val current: DesktopDeployment.Version,
     val previous: DesktopDeployment.Version?, val history: List<BuildJobs.HistoryEntry>,
-    val wallpaper: DesktopDeployment.Version?)
+    val wallpaper: DesktopDeployment.Version?, val previousWallpaper: DesktopDeployment.Version?)
 internal class ProjectsState(private val app: Application) : AndroidViewModel(app) {
     private val projects = ShellProjects(app)
     private val mode = app.getSharedPreferences("project-launch-mode", Context.MODE_PRIVATE)
@@ -55,10 +55,11 @@ internal class ProjectsState(private val app: Application) : AndroidViewModel(ap
                 }
                 library = result.first
                 notice = result.second
-                if (operation != null) runnerProblem = result.third
+                runnerProblem = result.third
             } catch (cancel: CancellationException) { throw cancel }
             catch (failure: Exception) {
                 android.util.Log.e("ProjectsState", "Cannot read project library", failure)
+                runnerProblem = runnerStatusResource(failure)
                 notice = app.getString(R.string.project_load_error, failure.localizedMessage ?: failure.javaClass.simpleName)
             }
             finally { busy = false }
@@ -102,7 +103,8 @@ internal class ProjectsState(private val app: Application) : AndroidViewModel(ap
                 items += ProjectItem(id, name, null, saved.size, 0, false, emptyList(), emptyList(), null, version)
             }
             val history = if (selected == null || selected == ProfileStore.BUILTIN) emptyList() else BuildJobs.get(app).history(selected)
-            return ProjectLibrary(items, projects.damagedProjects(records), current, previous, history, DesktopDeployment.get(db, WallpaperDeployment.ACTIVE))
+            return ProjectLibrary(items, projects.damagedProjects(records), current, previous, history,
+                DesktopDeployment.get(db, WallpaperDeployment.ACTIVE), DesktopDeployment.get(db, WallpaperDeployment.PREVIOUS))
         }
     }
     private fun preview(task: ActivityManager.AppTask, jit: Boolean): ProjectPreview {

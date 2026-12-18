@@ -43,10 +43,10 @@ class BackupsActivity : ComponentActivity() {
         var clear by rememberSaveable { mutableStateOf(false) }
         LaunchedEffect(page, draft, model.request) {
             shell.clearActions()
+            shell.nested = model.request != null
             if (model.request != null) {
                 shell.title(getString(R.string.ui_restore_review).trim())
                 shell.subtitle(draft?.title.orEmpty())
-                shell.addBack(model::cancel)
             } else if (project == null) {
                 shell.title(getString(R.string.ui_backup_center))
                 shell.subtitle(R.string.workspace_backups_intro)
@@ -54,7 +54,6 @@ class BackupsActivity : ComponentActivity() {
             } else {
                 shell.title(getString(R.string.ui_storage_and_backups))
                 shell.subtitle(listOfNotNull(page?.title, page?.profileName).joinToString(" / "))
-                shell.addBack(::finish)
                 if (page?.installed == true) shell.action(R.drawable.studio_plus, R.string.workspace_create_backup, true) { if (!model.busy) creating = true }
             }
         }

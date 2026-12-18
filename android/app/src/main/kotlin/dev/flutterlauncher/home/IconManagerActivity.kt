@@ -48,7 +48,6 @@ class IconManagerActivity : ComponentActivity() {
         shell = WorkspaceWindow(this) { Screen() }
         shell.title(getString(R.string.icons_manager))
         shell.clearActions()
-        shell.addBack(::finish)
         shell.action(R.drawable.studio_plus, R.string.icons_add, true) {
             form.edit("", "", IconForm.SAMPLE, "")
             model.notice = ""

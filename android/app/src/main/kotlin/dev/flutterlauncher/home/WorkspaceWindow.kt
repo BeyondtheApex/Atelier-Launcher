@@ -1,14 +1,21 @@
 package dev.flutterlauncher.home
 
 import android.app.Activity
+import android.app.ActivityOptions
+import android.widget.Toast
+import dev.flutterlauncher.contract.PreviewExitGuard
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.clipRect
+import dev.flutterlauncher.contract.RunnerPeer
 import android.app.ActivityManager
 import android.content.Intent
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,9 +28,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private enum class Destination(val label: Int, val icon: Int, val screen: Class<out Activity>) {
     Projects(R.string.ui_desktop_projects, R.drawable.studio_folder, ManagerActivity::class.java),
@@ -45,8 +50,7 @@ private enum class Destination(val label: Int, val icon: Int, val screen: Class<
     }
 }
 
-private data class HeaderAction(val icon: Int, val label: Int, val primary: Boolean, val run: Runnable, val overflow: Boolean = false)
-private data class SearchHit(val name: String, val open: () -> Unit)
+private data class HeaderAction(val icon: Int, val label: Int, val primary: Boolean, val run: Runnable)
 
 internal class WorkspaceWindow(private val activity: Activity, private val showWallpaper: Boolean = false, content: @Composable () -> Unit) : FrameLayout(activity) {
 
@@ -57,16 +61,24 @@ internal class WorkspaceWindow(private val activity: Activity, private val showW
 
     private val page = Destination.forActivity(activity)
     private val root = page.screen.isInstance(activity) && !activity.intent.hasExtra("project")
+    private val taskInfo get() = activity.getSystemService(ActivityManager::class.java).appTasks
+        .firstOrNull { it.taskInfo?.id == activity.taskId }?.taskInfo
+    private val runnerEntry = taskInfo.let { info ->
+        ShellOrigin.slot(info).isNotEmpty() || info?.baseIntent?.component?.packageName == RunnerPeer.RUNNER ||
+            info?.baseIntent?.getBooleanExtra(RunnerPeer.MANAGER_ENTRY, false) == true ||
+            activity.intent.getBooleanExtra(RunnerPeer.MANAGER_ENTRY, false)
+    }
     private var heading by mutableStateOf(if (root) activity.getString(page.label) else activity.title.toString())
     private var intro by mutableStateOf("")
     private val actions = mutableStateListOf<HeaderAction>()
     val appearance get() = AgentOverlay.appearance(activity)
     private val agentVisible get() = appearance?.visible == true
+    var nested = false
     fun projects() = navigate(Destination.Projects)
 
     init {
         id = R.id.studio_workspace_window
-        if (!root && activity !is ModelSettingsActivity) addBack(activity::finish)
+        windows[activity] = Unit
         addView(ComposeView(activity).apply { setContent { WorkspaceTheme { CompositionLocalProvider(LocalManagementDialogs provides true) { Shell(content) } } } })
     }
 
@@ -74,19 +86,16 @@ internal class WorkspaceWindow(private val activity: Activity, private val showW
     fun subtitle(text: CharSequence) { intro = text.toString() }
     fun subtitle(text: Int) = subtitle(activity.getString(text))
     fun action(icon: Int, label: Int, primary: Boolean, run: Runnable) { actions.add(HeaderAction(icon, label, primary, run)) }
-    fun menuAction(icon: Int, label: Int, run: Runnable) { actions.add(HeaderAction(icon, label, false, run, true)) }
-    fun addBack(run: Runnable) = action(R.drawable.agent_back, R.string.ui_back, false, run)
     fun clearActions() = actions.clear()
 
-    private fun navigate(to: Destination, child: Intent? = null) {
-        if (root && to == page && actions.none { it.label == R.string.ui_back }) {
-            if (child != null) activity.startActivity(child)
-            return
-        }
+    private fun navigate(to: Destination, drawer: Boolean = false) {
+        if (activity.isFinishing) return
         val parent = Intent(activity, to.screen).putExtra("previews", to == Destination.Sessions)
+            .putExtra(RunnerPeer.MANAGER_ENTRY, runnerEntry)
+            .putExtra(FROM_DRAWER, drawer)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
         activity.intent.getBundleExtra(WallpaperFrame.ORIGIN)?.let { parent.putExtra(WallpaperFrame.ORIGIN, it) }
-        if (child == null) activity.startActivity(parent) else activity.startActivities(arrayOf(parent, child))
+        activity.startActivity(parent, ActivityOptions.makeCustomAnimation(activity, R.anim.workspace_in, R.anim.workspace_hold).toBundle())
         activity.finish()
     }
 
@@ -96,7 +105,8 @@ internal class WorkspaceWindow(private val activity: Activity, private val showW
         val info = task?.taskInfo
         val base = info?.baseActivity
         if (ShellOrigin.slot(info).isNotEmpty()) {
-            activity.finish()
+            windows.keys.filter { it.taskId == activity.taskId && !it.isDestroyed &&
+                it !is JitPreparationActivity && it !is AotPreviewActivity }.forEach { it.finish() }
             return
         }
         if (base?.className == HomeActivity::class.java.name) {
@@ -110,78 +120,87 @@ internal class WorkspaceWindow(private val activity: Activity, private val showW
 
     @Composable
     private fun Shell(content: @Composable () -> Unit) {
-        val drawer = rememberDrawerState(DrawerValue.Closed)
+        val fromDrawer = rememberSaveable { mutableStateOf(activity.intent.getBooleanExtra(FROM_DRAWER, false)) }
+        val drawer = rememberDrawerState(if (fromDrawer.value) DrawerValue.Open else DrawerValue.Closed)
         val scope = rememberCoroutineScope()
         var openingDrawer by remember { mutableStateOf(false) }
         fun drawerVisible() = openingDrawer || drawer.isOpen || drawer.targetValue == DrawerValue.Open
         fun closeDrawer() { scope.launch { drawer.close() } }
-        var search by rememberSaveable { mutableStateOf(false) }
-        BackHandler(enabled = root) { if (drawerVisible()) closeDrawer() else returnToDesktop() }
+        val exit = remember { PreviewExitGuard(activity, R.string.workspace_exit) }
+        fun leave() {
+            exit.reset()
+            returnToDesktop()
+        }
+        DisposableEffect(Unit) {
+            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) exit.reset()
+            }
+            val lifecycle = (activity as? androidx.lifecycle.LifecycleOwner)?.lifecycle
+            lifecycle?.addObserver(observer)
+            onDispose { lifecycle?.removeObserver(observer); exit.reset() }
+        }
+        BackHandler(enabled = root) { exit.back(::leave) }
         val pageBackground = if (showWallpaper) Modifier else Modifier.background(MaterialTheme.colorScheme.background)
         val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
         BoxWithConstraints(Modifier.fillMaxSize().then(pageBackground)) {
             val wide = maxWidth > 760.dp
+            LaunchedEffect(wide) {
+                if (fromDrawer.value) {
+                    fromDrawer.value = false
+                    // The incoming window draws the same open drawer over its first frame.
+                    if (!wide) {
+                        withFrameNanos { }
+                        withFrameNanos { }
+                    }
+                    drawer.close()
+                }
+            }
             val railWidth = if (maxWidth <= 1020.dp) 181.dp else 220.dp
             val body: @Composable () -> Unit = {
                 Row(Modifier.windowInsetsPadding(bars.only(WindowInsetsSides.Horizontal))) {
-                    if (wide) Navigation(railWidth, bars.only(WindowInsetsSides.Vertical)) {}
-                    Column(Modifier.fillMaxSize().windowInsetsPadding(bars.only(WindowInsetsSides.Bottom))) {
-                        if (wide) Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
-                            .windowInsetsPadding(bars.only(WindowInsetsSides.Top)).padding(horizontal = 24.dp).height(56.dp),
-                            verticalAlignment = Alignment.CenterVertically) {
-                            Glyph(R.drawable.studio_grid)
-                            Text(stringResource(R.string.workspace_workbench), Modifier.padding(horizontal = 8.dp))
-                            Glyph(R.drawable.studio_chev)
-                            Text(stringResource(page.label), Modifier.weight(1f).padding(start = 8.dp))
-                            IconAction(R.drawable.studio_search, R.string.workspace_search) { search = true }
-                            Text(stringResource(R.string.workspace_local))
-                        }
-                        Row(Modifier.fillMaxWidth().background(if (wide) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.surface)
-                            .then(if (wide) Modifier else Modifier.windowInsetsPadding(bars.only(WindowInsetsSides.Top)))
-                            .padding(horizontal = if (wide) 24.dp else 12.dp, vertical = if (wide) 23.dp else 3.dp),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 4.dp)) {
-                            if (!wide) IconAction(R.drawable.studio_menu, R.string.workspace_navigation) {
-                                openingDrawer = true
-                                scope.launch { try { drawer.open() } finally { openingDrawer = false } }
+                    if (wide) Navigation(railWidth, bars.only(WindowInsetsSides.Vertical), false) {}
+                    Box(Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(bars.only(WindowInsetsSides.Bottom))) {
+                        Column(Modifier.fillMaxSize()) {
+                            if (wide) Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
+                                .windowInsetsPadding(bars.only(WindowInsetsSides.Top)).padding(horizontal = 24.dp).height(56.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                Glyph(R.drawable.studio_grid)
+                                Text(stringResource(R.string.workspace_workbench), Modifier.padding(horizontal = 8.dp))
+                                Glyph(R.drawable.studio_chev)
+                                Text(stringResource(page.label), Modifier.weight(1f).padding(start = 8.dp))
+                                Text(stringResource(R.string.workspace_local))
                             }
-                            Column(Modifier.weight(1f)) {
-                                OriginHeading(heading, appearance?.origin, wide)
-                                if (intro.isNotEmpty()) Text(intro, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            val buttons = actions.filterNot { it.overflow }
-                            val compactActions = if (wide || buttons.size <= 1) buttons else listOf(buttons.firstOrNull { it.primary } ?: buttons.first())
-                            compactActions.forEach { entry ->
-                                if (wide && entry.label != R.string.ui_back) {
-                                    val title: @Composable RowScope.() -> Unit = {
-                                        Glyph(entry.icon)
-                                        if (entry.label != R.string.workspace_project_settings) {
+                            Row(Modifier.fillMaxWidth().background(if (wide) MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.surface)
+                                .then(if (runnerEntry || appearance?.origin?.preview == true) Modifier.runnerStripes() else Modifier)
+                                .then(if (wide) Modifier else Modifier.windowInsetsPadding(bars.only(WindowInsetsSides.Top)))
+                                .padding(horizontal = if (wide) 24.dp else 12.dp, vertical = if (wide) 23.dp else 3.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 4.dp)) {
+                                if (!wide) IconAction(R.drawable.studio_menu, R.string.workspace_navigation) {
+                                    openingDrawer = true
+                                    scope.launch { try { drawer.open() } finally { openingDrawer = false } }
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    OriginHeading(heading, appearance?.origin, wide)
+                                    if (intro.isNotEmpty()) Text(intro, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                actions.forEach { entry ->
+                                    if (wide) {
+                                        val title: @Composable RowScope.() -> Unit = {
+                                            Glyph(entry.icon)
                                             Spacer(Modifier.width(6.dp))
                                             Text(stringResource(entry.label))
                                         }
-                                    }
-                                    val shape = RoundedCornerShape(8.dp)
-                                    if (entry.primary) Button(onClick = entry.run::run, shape = shape, contentPadding = PaddingValues(horizontal = 12.dp), content = title)
-                                    else OutlinedButton(onClick = entry.run::run, shape = shape, contentPadding = PaddingValues(horizontal = 10.dp),
-                                        modifier = Modifier.semantics { contentDescription = activity.getString(entry.label) }, content = title)
-                                } else IconAction(entry.icon, entry.label, entry.primary, entry.run::run)
-                            }
-                            if (actions.any { it !in compactActions }) {
-                                var menu by remember { mutableStateOf(false) }
-                                Box {
-                                    IconAction(R.drawable.studio_more, R.string.ui_more) { menu = true }
-                                    DropdownMenu(menu, { menu = false }) {
-                                        DropdownMenuItem(text = { Text(stringResource(R.string.workspace_search)) },
-                                            leadingIcon = { Glyph(R.drawable.studio_search) }, onClick = { menu = false; search = true })
-                                        actions.filterNot { it in compactActions }.forEach { action ->
-                                            DropdownMenuItem(text = { Text(stringResource(action.label)) }, leadingIcon = { Glyph(action.icon) },
-                                                onClick = { menu = false; action.run.run() })
-                                        }
-                                    }
+                                        val shape = RoundedCornerShape(8.dp)
+                                        if (entry.primary) Button(onClick = entry.run::run, shape = shape, contentPadding = PaddingValues(horizontal = 12.dp), content = title)
+                                        else OutlinedButton(onClick = entry.run::run, shape = shape, contentPadding = PaddingValues(horizontal = 10.dp),
+                                            modifier = Modifier.semantics { contentDescription = activity.getString(entry.label) }, content = title)
+                                    } else IconAction(entry.icon, entry.label, entry.primary, entry.run::run)
                                 }
-                            } else if (!wide) IconAction(R.drawable.studio_search, R.string.workspace_search) { search = true }
+                            }
+                            HorizontalDivider()
+                            Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = if (wide && !showWallpaper) 18.dp else 0.dp)) { content() }
                         }
-                        HorizontalDivider()
-                        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = if (wide && !showWallpaper) 18.dp else 0.dp)) { content() }
+                        if (activity !is JitPreparationActivity && activity !is AotPreviewActivity) DesktopExit(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 12.dp), ::leave)
                     }
                 }
             }
@@ -190,11 +209,10 @@ internal class WorkspaceWindow(private val activity: Activity, private val showW
                     modifier = Modifier.width(236.dp),
                     drawerContainerColor = colorResource(R.color.workspace_rail),
                     windowInsets = WindowInsets(0, 0, 0, 0)
-                ) { Navigation(236.dp, bars, ::closeDrawer) }
+                ) { Navigation(236.dp, bars, true, ::closeDrawer) }
             }) { body() }
             BackHandler(enabled = !wide && drawerVisible(), onBack = ::closeDrawer)
         }
-        if (search) Search { search = false }
         confirmation?.let { prompt ->
             val cancel = { confirmation = null; prompt.cancel() }
             WorkspaceDialog(onDismissRequest = cancel, title = { Text(prompt.title) },
@@ -205,7 +223,7 @@ internal class WorkspaceWindow(private val activity: Activity, private val showW
     }
 
     @Composable
-    private fun Navigation(width: Dp, insets: WindowInsets, close: () -> Unit) {
+    private fun Navigation(width: Dp, insets: WindowInsets, modal: Boolean, close: () -> Unit) {
         Column(Modifier.width(width).fillMaxHeight().background(colorResource(R.color.workspace_rail))
             .windowInsetsPadding(insets).padding(10.dp)) {
             Row(Modifier.heightIn(min = 58.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -218,40 +236,66 @@ internal class WorkspaceWindow(private val activity: Activity, private val showW
                         val group = if (dest == Destination.Projects) R.string.workspace_workspace else R.string.ui_tools_and_settings
                         Text(stringResource(group), Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.labelSmall)
                     }
-                    NavItem(dest.icon, dest.label, dest == page) { close(); navigate(dest) }
+                    NavItem(dest.icon, dest.label, dest == page) {
+                        if (dest == page && root && !nested) close()
+                        else navigate(dest, modal)
+                    }
+                }
+                appearance?.origin?.let { origin ->
+                    Text(stringResource(R.string.studio_request_source) + " · " + origin.description(activity),
+                        Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelSmall)
+                }
+                if (agentVisible) NavItem(R.drawable.studio_spark, R.string.workspace_agent, false, appearance?.agent) {
+                    close()
+                    AgentOverlay.open(activity, null)
                 }
             }
-            appearance?.origin?.let { origin ->
-                Text(stringResource(R.string.studio_request_source) + " · " + origin.description(activity), Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    style = MaterialTheme.typography.labelSmall)
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton({ close(); HomeRole.choose(activity, 81) }, Modifier.fillMaxWidth(), contentPadding = PaddingValues(8.dp)) {
+                Text(stringResource(R.string.ui_choose_default_launcher))
             }
-            if (agentVisible) NavItem(R.drawable.studio_spark, R.string.workspace_agent, false, appearance?.agent) { close(); AgentOverlay.open(activity, null) }
+            OutlinedButton({ close(); WallpaperDeployment.open(activity) }, Modifier.fillMaxWidth(), contentPadding = PaddingValues(8.dp)) {
+                Text(stringResource(R.string.open_wallpaper))
+            }
         }
     }
 
-    @Composable
-    private fun Search(close: () -> Unit) {
-        var query by rememberSaveable { mutableStateOf("") }
-        val projects = produceState(emptyList<SearchHit>()) {
-            val items = withContext(Dispatchers.IO) { ShellProjects(activity.applicationContext).list() }
-            value = (listOf(activity.getString(R.string.ui_built_in_portrait_desktop) to ProfileStore.BUILTIN) + items.map { it.name() to it.id() }).map { (name, id) ->
-                SearchHit(name) { navigate(Destination.Projects, Intent(activity, ManagerActivity::class.java).putExtra("project", id)) }
+    private companion object {
+        const val FROM_DRAWER = "workspace.fromDrawer"
+        // Only finish management pages in this task. The runner window underneath owns the live VM.
+        val windows = java.util.WeakHashMap<Activity, Unit>()
+    }
+}
+
+private fun Modifier.runnerStripes() = drawBehind {
+    val step = 30.dp.toPx()
+    clipRect {
+        var x = 0f
+        while (x < size.width + size.height + step) {
+            drawLine(Color(0x32FFB000), Offset(x, 0f), Offset(x - size.height, size.height), 10.dp.toPx())
+            drawLine(Color(0x11000000), Offset(x + step / 2, 0f), Offset(x + step / 2 - size.height, size.height), 10.dp.toPx())
+            x += step
+        }
+    }
+}
+
+@Composable
+private fun DesktopExit(modifier: Modifier, leave: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val label = stringResource(R.string.workspace_hold_exit)
+    val ink = MaterialTheme.colorScheme.onSurface
+    Surface(modifier, shape = androidx.compose.foundation.shape.CircleShape, shadowElevation = 4.dp,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Canvas(Modifier.size(48.dp).semantics { contentDescription = label }.combinedClickable(
+            role = Role.Button, onLongClickLabel = label, onLongClick = leave,
+            onClick = { Toast.makeText(context, label, Toast.LENGTH_SHORT).show() }
+        )) {
+            val delta = 7.dp.toPx()
+            for (sign in -1..1 step 2) {
+                val offset = Offset(delta, sign * delta)
+                drawLine(ink, center - offset, center + offset, 2.dp.toPx(), StrokeCap.Round)
             }
         }
-        val all = Destination.entries.map { SearchHit(activity.getString(it.label)) { navigate(it) } } +
-            SearchHit(activity.getString(R.string.icons_manager)) { navigate(Destination.Appearance, Intent(activity, IconManagerActivity::class.java)) } +
-            SearchHit(activity.getString(R.string.font_manager)) { navigate(Destination.Appearance, Intent(activity, FontManagerActivity::class.java)) } +
-            (if (agentVisible) listOf(SearchHit(activity.getString(R.string.workspace_agent)) { AgentOverlay.open(activity, null) }) else emptyList()) + projects.value
-        val hits = all.filter { it.name.contains(query.trim(), ignoreCase = true) }
-        WorkspaceDialog(onDismissRequest = close, title = { Text(stringResource(R.string.workspace_search)) }, text = {
-            Column {
-                OutlinedTextField(query, { query = it }, singleLine = true, label = { Text(stringResource(R.string.workspace_search_hint)) })
-                LazyColumn(Modifier.heightIn(max = 280.dp)) {
-                    items(hits) { hit -> TextButton(onClick = { close(); hit.open() }) { Text(hit.name) } }
-                    if (hits.isEmpty()) item { Text(stringResource(R.string.workspace_no_matches)) }
-                }
-            }
-        }, confirmButton = { TextButton(onClick = close) { Text(stringResource(android.R.string.cancel)) } })
     }
 }
 

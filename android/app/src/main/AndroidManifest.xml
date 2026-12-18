@@ -9,6 +9,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
     <!-- Host declarations required by the preinstalled Android plugins. -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>
     <uses-permission android:name="android.permission.NFC"/>
@@ -49,6 +50,12 @@
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions"/>
     <queries>
         <package android:name="moe.shizuku.privileged.api"/>
+        <package android:name="com.vivo.appfilter"/>
+        <package android:name="com.huawei.systemmanager"/>
+        <package android:name="com.hihonor.systemmanager"/>
+        <package android:name="com.miui.securitycenter"/>
+        <package android:name="com.coloros.safecenter"/>
+        <package android:name="com.oplus.safecenter"/>
         <package android:name="dev.flutterlauncher.runner"/>
         <intent><action android:name="org.adw.launcher.THEMES"/></intent>
         <intent><action android:name="com.novalauncher.THEME"/></intent>
@@ -184,7 +191,7 @@
             android:theme="@style/ManagementTheme" android:label="@string/ui_build_task"/>
         <provider android:name=".WallpaperFrameProvider" android:authorities="${applicationId}.wallpaper-frame"
             android:exported="false" android:process=":desktop" />
-        <activity android:name=".WallpaperActivity" android:exported="false" android:theme="@style/NormalTheme"
+        <activity android:name=".WallpaperActivity" android:exported="false" android:theme="@style/WallpaperEditorTheme"
             android:configChanges="assetsPaths|orientation|keyboardHidden|screenSize|screenLayout" android:label="@string/wallpaper_activity_name"/>
         <activity android:name=".ModelSettingsActivity" android:exported="false"
             android:theme="@style/ManagementTheme"/>

@@ -101,8 +101,8 @@ class ResourcesActivity : ComponentActivity() {
                         if (stats == null) stringResource(runner.status) else stringResource(R.string.background_usage,
                             stats.dartActive, measuredPss(stats.dartPssKb, stats.dartRuns.any { it.partial }), if (stats.dartDiskBytes < 0) "—" else size(stats.dartDiskBytes)),
                         { startActivity(Intent(this@ResourcesActivity, BackgroundProcessesActivity::class.java)) })
-                    if (stats == null && runner.status in setOf(R.string.runner_bind_rejected, R.string.runner_unavailable)) {
-                        RunnerConnectionHelp(runner.status)
+                    if (stats == null) {
+                        PreviewRunnerStatus(runner.status)
                     }
                     for (run in stats?.dartRuns.orEmpty()) {
                         val pids = run.pids.joinToString().ifEmpty { "—" }

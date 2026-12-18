@@ -64,7 +64,6 @@ class ProjectAccessActivity : ComponentActivity() {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (error != null) {
                 Text(stringResource(R.string.ui_project_check_failed) + error.localizedMessage)
-                TextButton(onClick = ::finish) { Text(stringResource(R.string.ui_back_to_projects)) }
                 return@Column
             }
             if (data == null || model.saving) {

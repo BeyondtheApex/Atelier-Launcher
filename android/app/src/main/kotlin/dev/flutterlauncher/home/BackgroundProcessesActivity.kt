@@ -28,7 +28,7 @@ class BackgroundProcessesActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val shell = WorkspaceWindow(this) { Processes() }
-        shell.menuAction(R.drawable.studio_sliders, R.string.bg_settings) { settings = true }
+        shell.action(R.drawable.studio_sliders, R.string.bg_settings, false) { settings = true }
         ManagerWindow.installShell(this, shell)
     }
 
@@ -49,11 +49,7 @@ class BackgroundProcessesActivity : ComponentActivity() {
                     catch (e: Exception) {
                         snapshot = null
                         failure = e.localizedMessage.orEmpty()
-                        connectionIssue = when ((e as? HostError)?.code) {
-                            "runner_bind_rejected" -> R.string.runner_bind_rejected
-                            "runner_unavailable" -> R.string.runner_unavailable
-                            else -> null
-                        }
+                        connectionIssue = runnerStatusResource(e)
                     }
                     delay(1500)
                 }
@@ -65,12 +61,11 @@ class BackgroundProcessesActivity : ComponentActivity() {
         BackHandler(selected != null) { selected = null }
         Column(Modifier.fillMaxSize().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val issue = connectionIssue
-            if (issue != null) RunnerConnectionHelp(issue)
+            if (issue != null) Column(Modifier.verticalScroll(rememberScrollState())) { PreviewRunnerStatus(issue) }
             else if (failure.isNotEmpty()) Text(failure)
             if (snapshot == null && failure.isEmpty()) LinearProgressIndicator()
             snapshot?.let { Text(stringResource(R.string.bg_capacity, it.getInt("active"), it.getInt("limit"))) }
             if (selected != null) {
-                TextButton(onClick = { selected = null }) { Text(stringResource(R.string.ui_back)) }
                 if (row == null) Text(stringResource(R.string.bg_gone))
                 else key(selected) { Console(row) }
             } else {

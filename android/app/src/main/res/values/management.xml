@@ -1,5 +1,15 @@
 <resources>
+    <style name="WorkspaceTransitions" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/workspace_in</item>
+        <item name="android:activityOpenExitAnimation">@anim/workspace_hold</item>
+        <item name="android:activityCloseEnterAnimation">@anim/workspace_hold</item>
+        <item name="android:activityCloseExitAnimation">@anim/workspace_out</item>
+    </style>
+    <style name="WallpaperEditorTheme" parent="NormalTheme">
+        <item name="android:windowAnimationStyle">@style/WorkspaceTransitions</item>
+    </style>
     <style name="StudioPage" parent="StudioBase">
+        <item name="android:windowAnimationStyle">@style/WorkspaceTransitions</item>
         <item name="android:colorAccent">@color/management_accent</item>
         <item name="android:colorControlActivated">@color/management_accent</item>
         <item name="android:colorControlNormal">@color/management_secondary</item>

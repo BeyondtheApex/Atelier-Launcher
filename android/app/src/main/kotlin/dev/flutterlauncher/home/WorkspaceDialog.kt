@@ -35,6 +35,7 @@ internal fun WorkspaceDialog(
     confirmButton: @Composable () -> Unit,
     dismissButton: (@Composable () -> Unit)? = null,
     title: (@Composable () -> Unit)? = null,
+    leadingButton: (@Composable () -> Unit)? = null,
     text: @Composable () -> Unit
 ) {
     val screen = LocalConfiguration.current
@@ -64,6 +65,10 @@ internal fun WorkspaceDialog(
                 FlowRow(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
                     verticalArrangement = Arrangement.Center) {
+                    if (leadingButton != null) {
+                        leadingButton()
+                        Spacer(Modifier.weight(1f))
+                    }
                     dismissButton?.invoke()
                     confirmButton()
                 }

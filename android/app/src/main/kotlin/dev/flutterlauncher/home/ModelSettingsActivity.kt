@@ -83,6 +83,7 @@ class ModelSettingsActivity : ComponentActivity() {
             val draft = model.draft
             LaunchedEffect(draft == null, draft?.original?.id) {
                 workspace.clearActions()
+                workspace.nested = draft != null
                 if (draft == null) {
                     workspace.title(getString(R.string.workspace_models))
                     workspace.subtitle(R.string.workspace_models_intro)
@@ -90,7 +91,6 @@ class ModelSettingsActivity : ComponentActivity() {
                 } else {
                     workspace.title(getString(if (draft.original == null) R.string.ui_add_model else R.string.agent_model_edit))
                     workspace.subtitle(draft.original?.name ?: getString(R.string.workspace_models))
-                    workspace.addBack { if (!model.busy) model.draft = null }
                 }
             }
             BackHandler(enabled = draft != null) { if (!model.busy) model.draft = null }
@@ -106,7 +106,14 @@ class ModelSettingsActivity : ComponentActivity() {
         var choosingIcon by rememberSaveable { mutableStateOf(false) }
         Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             WorkspaceSection(R.string.ui_model_settings) {
-                if (model.profiles.isEmpty() && !model.busy) Text(stringResource(R.string.agent_no_models))
+                if (model.profiles.isEmpty() && !model.busy) {
+                    Text(stringResource(R.string.agent_no_models))
+                    Button(onClick = { model.draft = ModelDraft(null) }, modifier = Modifier.padding(top = 8.dp)) {
+                        Glyph(R.drawable.studio_plus)
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.ui_add_model))
+                    }
+                }
                 model.profiles.forEach { p ->
                     val protocol = if (p.protocol == "responses") R.string.studio_model_responses else R.string.studio_model_chat
                     WorkspaceRow(R.drawable.studio_sliders, p.name, p.model + " · " + stringResource(protocol), { model.draft = ModelDraft(p) })

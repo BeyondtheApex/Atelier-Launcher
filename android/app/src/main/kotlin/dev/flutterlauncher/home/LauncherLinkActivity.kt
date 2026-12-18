@@ -136,55 +136,57 @@ class LauncherLinkActivity : ComponentActivity() {
     }
 
     @Composable private fun Content() {
-        LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item {
-                var status by remember { mutableStateOf("starting") }
-                LaunchedEffect(paired) {
-                    while (paired) {
-                        status = if (LauncherLink.listening()) LauncherLink.runnerStatus else "offline"
-                        kotlinx.coroutines.delay(1500)
+        var status by remember { mutableStateOf("starting") }
+        LaunchedEffect(paired) {
+            while (paired) {
+                status = if (LauncherLink.listening()) LauncherLink.runnerStatus else "offline"
+                kotlinx.coroutines.delay(1500)
+            }
+        }
+        val issue = if (paired && status != "offline") LauncherLink.runnerHint(status) else null
+        RunnerPage(issue, probe = issue == null) {
+            LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    Text(stringResource(when {
+                        !paired -> R.string.link_unpaired
+                        status == "ready" -> R.string.link_ready
+                        status == "starting" -> R.string.link_starting
+                        status == "offline" -> R.string.launcher_link_error
+                        else -> LauncherLink.runnerHint(status) ?: R.string.link_setup
+                    }), style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.link_pair_help))
+                    Text(stringResource(R.string.link_shared, shared.joinToString("、").ifEmpty { getString(R.string.link_none) }),
+                        style = MaterialTheme.typography.bodyMedium)
+                }
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(::pair, enabled = !busy) { Text(stringResource(if (paired) R.string.link_replace_code else R.string.launcher_link_pair)) }
+                        if (paired) OutlinedButton({
+                            change { LauncherLink.revoke(applicationContext); "" }
+                        }, enabled = !busy) { Text(stringResource(R.string.launcher_link_revoke)) }
                     }
                 }
-                Text(stringResource(when {
-                    !paired -> R.string.link_unpaired
-                    status == "ready" -> R.string.link_ready
-                    status == "starting" -> R.string.link_starting
-                    status == "offline" -> R.string.launcher_link_error
-                    else -> LauncherLink.runnerHint(status) ?: R.string.link_setup
-                }), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.link_pair_help))
-                Text(stringResource(R.string.link_shared, shared.joinToString("、").ifEmpty { getString(R.string.link_none) }),
-                    style = MaterialTheme.typography.bodyMedium)
-            }
-            item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(::pair, enabled = !busy) { Text(stringResource(if (paired) R.string.link_replace_code else R.string.launcher_link_pair)) }
-                    if (paired) OutlinedButton({
-                        change { LauncherLink.revoke(applicationContext); "" }
-                    }, enabled = !busy) { Text(stringResource(R.string.launcher_link_revoke)) }
+                if (pairing.isNotEmpty()) item {
+                    OutlinedButton({
+                        val clip = ClipData.newPlainText("Launcher Link", pairing)
+                        clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+                        getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+                    }) { Text(stringResource(R.string.launcher_link_copy)) }
+                    SelectionContainerText(pairing)
                 }
-            }
-            if (pairing.isNotEmpty()) item {
-                OutlinedButton({
-                    val clip = ClipData.newPlainText("Launcher Link", pairing)
-                    clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
-                    getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
-                }) { Text(stringResource(R.string.launcher_link_copy)) }
-                SelectionContainerText(pairing)
-            }
-            if (error) item { Text(stringResource(R.string.launcher_link_error), color = MaterialTheme.colorScheme.error) }
-            item {
-                var show by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-                TextButton(onClick = { show = !show }) { Text(stringResource(R.string.launcher_link_background_settings)) }
-                if (show) {
-                    Text(stringResource(R.string.link_launch_blocked))
-                    if (!overlay) OutlinedButton(onClick = {
-                        val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
-                        runCatching { startActivity(intent) }.onFailure {
-                            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-                        }
-                    }) { Text(stringResource(R.string.link_overlay_settings)) }
-                    RunnerConnectionHelp()
+                if (error) item { Text(stringResource(R.string.launcher_link_error), color = MaterialTheme.colorScheme.error) }
+                item {
+                    var show by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+                    TextButton(onClick = { show = !show }) { Text(stringResource(R.string.launcher_link_background_settings)) }
+                    if (show) {
+                        Text(stringResource(R.string.link_launch_blocked))
+                        if (!overlay) OutlinedButton(onClick = {
+                            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+                            runCatching { startActivity(intent) }.onFailure {
+                                startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                            }
+                        }) { Text(stringResource(R.string.link_overlay_settings)) }
+                    }
                 }
             }
         }

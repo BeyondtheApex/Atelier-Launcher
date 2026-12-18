@@ -7,6 +7,7 @@ import android.os.Process
 object RunnerPeer {
     const val HOME = "dev.flutterlauncher.home"
     const val RUNNER = "dev.flutterlauncher.runner"
+    const val MANAGER_ENTRY = "$RUNNER.managerEntry"
     const val SERVICE = "$RUNNER.RunnerService"
 
     fun previewWindowUri(second: Boolean, session: String, aot: Boolean = false): android.net.Uri {
