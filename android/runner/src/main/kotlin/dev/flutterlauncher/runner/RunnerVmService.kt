@@ -21,7 +21,8 @@ import java.io.IOException
 
 /** Each JIT process publishes only its current engine. The VM authentication code stays in this UID. */
 internal class RunnerVmSession(private val project: String, private val id: String, private val socket: File, private val service: String,
-                               private val metrics: WindowFrameMetrics? = null) : Closeable {
+                               private val metrics: WindowFrameMetrics? = null,
+                               private val jni: io.flutter.embedding.engine.FlutterJNI? = null) : Closeable {
     private val path: String
     private val clients = mutableSetOf<Relay>()
     private val observers = android.os.RemoteCallbackList<IPreviewEnded>()
@@ -77,12 +78,38 @@ internal class RunnerVmSession(private val project: String, private val id: Stri
             return JSONObject(sample.frames()).toString()
         }
 
-        fun reload(project: String, id: String, delta: File): String? {
+        fun reloadAssets(context: android.content.Context, project: String, id: String, path: String, revision: String): String? {
+            val vm = synchronized(this) { current?.takeIf { it.project == project && it.id == id } } ?: return null
+            val jni = requireNotNull(vm.jni)
+            // Android caches Resources by APK path. Each generation needs a distinct path.
+            val apk = File.createTempFile("reload-", ".apk", vm.socket.parentFile)
+            try {
+                RunnerDrafts(context).withLinkRoot(project, "") { root, _ ->
+                    val file = dev.flutterlauncher.home.WorkspaceFiles(root).resolve(path, false)
+                    if (!java.nio.file.Files.isRegularFile(file, java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
+                        dev.flutterlauncher.home.WorkspaceHistory.digestFile(file) != revision)
+                        throw IOException("文件已改变，请重新选择")
+                    FlutterAssetBundle.build(context, root, apk.toPath())
+                }
+                check(apk.setReadOnly())
+                val assets = runnerAssets(context, apk)
+                val update = java.util.concurrent.FutureTask {
+                    check(synchronized(this) { current === vm })
+                    jni.updateJavaAssetManager(assets, "flutter_assets")
+                }
+                android.os.Handler(android.os.Looper.getMainLooper()).post(update)
+                update.get()
+                return reload(project, id, null)
+            } finally { apk.delete() }
+        }
+
+        fun reload(project: String, id: String, delta: File?): String? {
             val vm = synchronized(this) { current?.takeIf { it.project == project && it.id == id } } ?: return null
             val isolate = PreviewServiceRpc.request(vm.service, vm.socket, "getVM", null, null)
                 .getJSONArray("isolates").getJSONObject(0).getString("id")
             val start = android.os.SystemClock.elapsedRealtimeNanos()
-            val loaded = PreviewServiceRpc.request(vm.service, vm.socket, "reloadSources", isolate, delta)
+            val loaded = if (delta == null) JSONObject().put("success", true)
+                else PreviewServiceRpc.request(vm.service, vm.socket, "reloadSources", isolate, delta)
             val rebuilt = android.os.SystemClock.elapsedRealtimeNanos()
             val accepted = loaded.getBoolean("success")
             val result = JSONObject().put("accepted", accepted).put("loadMicros", (rebuilt - start) / 1000)
@@ -145,6 +172,14 @@ open class RunnerVmService : Service() {
                 } catch (failure: Exception) {
                     android.util.Log.w("RunnerVmService", "Flutter frame unavailable", failure)
                 }
+            }
+        }
+        override fun reloadAssets(protocol: Int, project: String, session: String, path: String, revision: String): String? {
+            requireHome()
+            require(protocol == IRunner.PROTOCOL_VERSION)
+            return try { RunnerVmSession.reloadAssets(this@RunnerVmService, project, session, path, revision) }
+            catch (e: Exception) {
+                JSONObject().put("accepted", false).put("warning", e.message.orEmpty().take(1024)).toString()
             }
         }
         override fun reloadPrepared(protocol: Int, project: String, session: String): String? {

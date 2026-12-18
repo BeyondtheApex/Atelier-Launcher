@@ -34,6 +34,10 @@ android {
     }
 
     defaultConfig {
+        val githubClientId = providers.gradleProperty("launcher.githubClientId")
+            .orElse(providers.environmentVariable("LAUNCHER_GITHUB_CLIENT_ID")).orNull.orEmpty().trim()
+        require(githubClientId.matches(Regex("[a-zA-Z0-9_-]*")))
+        buildConfigField("String", "GITHUB_CLIENT_ID", "\"${githubClientId}\"")
         applicationId = "dev.flutterlauncher.home"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -81,6 +85,7 @@ dependencies {
     implementation("ai.koog:agents-features-snapshot:1.3.0")
     testImplementation("ai.koog:agents-test:1.3.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517")
     implementation("ai.koog:agents-core:1.3.0")
     implementation("ai.koog:prompt-executor-openai-client:1.3.0")
     implementation("ai.koog:prompt-tokenizer:1.3.0")

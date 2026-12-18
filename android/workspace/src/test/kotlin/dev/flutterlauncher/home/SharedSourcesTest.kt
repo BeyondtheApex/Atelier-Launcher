@@ -29,6 +29,15 @@ class SharedSourcesTest {
         } finally { SharedSources.deleteTree(base) }
     }
 
+    @Test fun undoRejectsFilesSharedWithAnotherProject() = runTest { a, b, _ ->
+        val path = "packages/live/lib/live.dart"
+        val history = WorkspaceHistory(WorkspaceFiles(a), a.parent.resolve("changes"))
+        val point = history.apply(null, listOf(mapOf("path" to path, "operation" to "write",
+            "expectedRevision" to WorkspaceFiles.revision("hello".toByteArray()), "text" to "shared")), "token")
+        assertThrows(HostError::class.java) { history.undoAgent(mapOf(point["id"] as String to listOf("token")), null) }
+        assertEquals("shared", Files.readString(b.resolve(path)))
+    }
+
     @Test fun logicalPathAndArchiveHaveSameRevision() = runTest { a, b, shared ->
         val relative = "packages/live/lib/live.dart"
         val path = WorkspaceFiles(a).resolve(relative, false)

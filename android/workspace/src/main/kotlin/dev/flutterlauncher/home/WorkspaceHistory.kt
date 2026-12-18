@@ -81,7 +81,7 @@ class WorkspaceHistory(private val files: WorkspaceFiles, private val state: Pat
     }
 
     private fun blob(revision: String): ByteArray? =
-        if (revision == WorkspaceFiles.ABSENT || revision == EMPTY_DIR) null else Files.readAllBytes(objectPath(revision))
+        if (revision == WorkspaceFiles.ABSENT || revision == EMPTY_DIR) null else WorkspaceFiles.bytes(objectPath(revision))
 
     private fun store(bytes: ByteArray?): String {
         val revision = WorkspaceFiles.revision(bytes)
@@ -89,8 +89,44 @@ class WorkspaceHistory(private val files: WorkspaceFiles, private val state: Pat
         return revision
     }
 
+    // File imports can be much larger than a text edit. Stream both versions
+    // through the same journal so interrupted writes and undo still work.
+    fun fileRevision(name: String): String {
+        reserve(mutableSetOf(), name, mutableMapOf())
+        val file = files.resolve(name, false)
+        if (!Files.isRegularFile(file, NOFOLLOW_LINKS)) throw HostError("revision_conflict", "文件已移除或改变")
+        return digestFile(file)
+    }
+
+    fun replaceFile(name: String, expected: String, input: java.io.InputStream): Map<String, Any> {
+        if (fileRevision(name) != expected) throw HostError("revision_conflict", "文件已改变，请重新选择")
+        Files.createDirectories(objects)
+        val tmp = state.resolve("write.tmp")
+        fun storeStream(stream: java.io.InputStream): String {
+            val hash = java.security.MessageDigest.getInstance("SHA-256")
+            FileOutputStream(tmp.toFile()).use { out ->
+                java.security.DigestOutputStream(out, hash).let { stream.copyTo(it, 65536) }
+                out.fd.sync()
+            }
+            val revision = hash.digest().toHexString()
+            Files.move(tmp, objectPath(revision), REPLACE_EXISTING, ATOMIC_MOVE)
+            return revision
+        }
+        val after = storeStream(input)
+        if (after == expected) return mapOf("changed" to false)
+        if (!Files.exists(objectPath(expected))) {
+            val before = Files.newInputStream(files.resolve(name, false)).use(::storeStream)
+            if (before != expected) throw HostError("revision_conflict", "文件已改变，请重新选择")
+        }
+        val point = fresh("替换文件")
+        point.getJSONObject("files").put(name, change(name, expected, after))
+        return commit(point, JSONArray().put(change(name, expected, after))).apply { put("changed", true) }
+    }
+
     private fun revision(path: Path): String {
-        if (!Files.isDirectory(path, NOFOLLOW_LINKS)) return WorkspaceFiles.revision(WorkspaceFiles.bytes(path))
+        if (Files.notExists(path, NOFOLLOW_LINKS)) return WorkspaceFiles.ABSENT
+        if (Files.isRegularFile(path, NOFOLLOW_LINKS)) return digestFile(path)
+        if (!Files.isDirectory(path, NOFOLLOW_LINKS)) throw HostError("invalid_scope", "无效文件")
         return Files.newDirectoryStream(path).use { if (it.iterator().hasNext()) "directory" else EMPTY_DIR }
     }
 
@@ -133,11 +169,15 @@ class WorkspaceHistory(private val files: WorkspaceFiles, private val state: Pat
         throw HostError("invalid_argument", "write 需要 text，replace 需要非空 oldText 和 newText，delete 只需要路径和修订")
     }
 
-    fun apply(id: String?, edits: List<*>): Map<String, Any> {
+    fun apply(id: String?, edits: List<*>, receipt: String? = null): Map<String, Any> {
         if (edits.size !in 1..64) throw HostError("invalid_argument", "一次可修改 1 至 64 个文件")
         val point = if (id == null) fresh("编辑工作副本") else load(id)
         if (point.getBoolean("restored")) throw HostError("checkpoint_closed", "此记录已撤销")
         val tracked = point.getJSONObject("files")
+        val generation = files.root.fileName.toString()
+        if (receipt != null && (point.has("agentWrites") && point.getString("generation") != generation ||
+                !point.has("agentWrites") && tracked.length() > 0))
+            throw HostError("checkpoint_closed", "请为本轮修改创建新记录")
         val stale = mutableListOf<Map<String, Any>>()
         val batch = mutableListOf<Edit>()
         val seen = mutableSetOf<String>()
@@ -199,13 +239,40 @@ class WorkspaceHistory(private val files: WorkspaceFiles, private val state: Pat
             put("changed", false)
             put("revisions", emptyMap<String, String>())
         }
+        if (receipt != null || point.has("agentWrites")) {
+            val receipts = point.optJSONArray("agentWrites") ?: JSONArray()
+            point.put("generation", generation).put("agentWrites", receipts.put(receipt.orEmpty()))
+        }
         return commit(point, writes).apply { put("changed", true) }
     }
 
     private fun change(path: String, before: String, after: String) =
         JSONObject().put("path", path).put("before", before).put("after", after)
 
+    private fun headPath(name: String) = state.resolve("heads").resolve(WorkspaceFiles.revision(name.toByteArray()))
+    private fun head(name: String): String {
+        val path = headPath(name)
+        return if (Files.notExists(path)) "" else Files.readAllBytes(path).decodeToString()
+    }
+
     private fun commit(point: JSONObject, writes: JSONArray): MutableMap<String, Any> {
+        // Distinct stamps detect another writer even when it later restores identical bytes.
+        val stamp = UUID.randomUUID().toString()
+        val tracked = point.getJSONObject("files")
+        for (i in 0 until writes.length()) {
+            val write = writes.getJSONObject(i)
+            val path = write.getString("path")
+            write.put("head", stamp)
+            if (point.has("agentWrites") && !point.getBoolean("restored")) {
+                val previous = point.optJSONObject("heads") ?: JSONObject().also { point.put("heads", it) }
+                val mark = previous.optJSONObject(path)
+                val current = head(path)
+                if (mark != null && mark.getString("after") != current)
+                    throw HostError("revision_conflict", "修改记录之间有其他写入：$path")
+                if (tracked.has(path)) previous.put(path, change(path, mark?.getString("before") ?: current, stamp))
+                else previous.remove(path)
+            }
+        }
         save(pending, JSONObject().put("point", point).put("writes", writes))
         recover()
         val revisions = (0 until writes.length()).associate { index ->
@@ -218,6 +285,8 @@ class WorkspaceHistory(private val files: WorkspaceFiles, private val state: Pat
     fun recover() {
         if (!Files.exists(pending)) return
         val journal = json(pending)
+        if (journal.has("generation") && journal.getString("generation") != files.root.fileName.toString())
+            throw IOException("工作副本已替换，无法继续撤销")
         val writes = journal.getJSONArray("writes")
         for (index in 0 until writes.length()) {
             val edit = writes.getJSONObject(index)
@@ -229,12 +298,102 @@ class WorkspaceHistory(private val files: WorkspaceFiles, private val state: Pat
             when (after) {
                 EMPTY_DIR -> Files.createDirectories(target)
                 WorkspaceFiles.ABSENT -> Files.deleteIfExists(target)
-                else -> replace(target, Files.readAllBytes(objectPath(after)))
+                else -> {
+                    Files.createDirectories(target.parent)
+                    val tmp = state.resolve("write.tmp")
+                    FileOutputStream(tmp.toFile()).use { out ->
+                        Files.copy(objectPath(after), out)
+                        out.fd.sync()
+                    }
+                    Files.move(tmp, target, REPLACE_EXISTING, ATOMIC_MOVE)
+                }
             }
         }
-        val point = journal.getJSONObject("point")
-        save(record(point.getString("id")), point)
+        for (index in 0 until writes.length()) {
+            val edit = writes.getJSONObject(index)
+            if (edit.has("head")) replace(headPath(edit.getString("path")), edit.getString("head").toByteArray())
+        }
+        val points = journal.optJSONArray("points") ?: JSONArray().put(journal.getJSONObject("point"))
+        for (index in 0 until points.length()) {
+            val point = points.getJSONObject(index)
+            save(record(point.getString("id")), point)
+        }
         Files.delete(pending)
+    }
+
+    // Called under the runner project lock for both preview and confirmation.
+    // Only the host supplies the receipts, never the model or a conversation archive.
+    fun undoAgent(receipts: Map<String, List<String>>, expected: String?): Map<String, Any> {
+        fun conflict(path: String): Nothing = throw HostError("revision_conflict", "无法确认修改归属或文件已改变：$path")
+        val generation = files.root.fileName.toString()
+        val points = JSONArray()
+        var replay = expected != null
+        val byPath = sortedMapOf<String, MutableList<Pair<JSONObject, JSONObject>>>()
+        val identity = JSONArray().put(generation)
+        for ((id, tokens) in receipts.toSortedMap()) {
+            val point = load(id)
+            val stored = point.optJSONArray("agentWrites") ?: conflict(id)
+            if (tokens.isEmpty() || tokens.any { it.isBlank() } || stored.length() != tokens.size ||
+                tokens.indices.any { stored.getString(it) != tokens[it] } ||
+                point.optString("generation") != generation || point.getString("id") != id) conflict(id)
+            if (point.getBoolean("restored")) {
+                if (!point.optBoolean("agentUndone")) conflict(id)
+                if (point.optString("undoToken") != expected) replay = false
+                continue
+            }
+            replay = false
+            identity.put(id).put(JSONArray(tokens))
+            val tracked = point.getJSONObject("files")
+            for (name in tracked.keys()) {
+                val mark = point.optJSONObject("heads")?.optJSONObject(name) ?: conflict(name)
+                byPath.getOrPut(name) { mutableListOf() }.add(tracked.getJSONObject(name) to mark)
+            }
+            points.put(point.put("restored", true).put("agentUndone", true))
+        }
+        val writes = JSONArray()
+        val actions = linkedMapOf<String, String>()
+        val seen = mutableSetOf<String>()
+        for ((name, changes) in byPath) {
+            reserve(seen, name, mutableMapOf())
+            if (name == ".dart_tool/package_config.json") conflict(name)
+            val target = files.resolve(name, false)
+            var ancestor = target
+            while (ancestor != files.root) {
+                if (Files.isSymbolicLink(ancestor)) conflict(name)
+                ancestor = ancestor.parent
+            }
+            val current = revision(target)
+            var revision = current
+            var stamp = head(name)
+            identity.put(name).put(current).put(stamp)
+            // Follow the per-file chain, independent of wall clocks and checkpoint creation order.
+            while (changes.isNotEmpty()) {
+                val link = changes.singleOrNull { it.second.getString("after") == stamp } ?: conflict(name)
+                changes.remove(link)
+                if (link.first.getString("after") != revision) conflict(name)
+                revision = link.first.getString("before")
+                stamp = link.second.getString("before")
+            }
+            if (revision != EMPTY_DIR && revision != WorkspaceFiles.ABSENT &&
+                WorkspaceFiles.revision(WorkspaceFiles.bytes(objectPath(revision))) != revision) conflict(name)
+            identity.put(revision).put(stamp)
+            writes.put(change(name, current, revision).put("head", stamp))
+            if (current != revision) actions[name] = when {
+                revision == WorkspaceFiles.ABSENT -> "delete"
+                current == WorkspaceFiles.ABSENT -> "restore"
+                else -> "revert"
+            }
+        }
+        val token = WorkspaceFiles.revision(identity.toString().toByteArray())
+        if (expected != null) {
+            if (replay && receipts.isNotEmpty()) return mapOf("token" to expected, "actions" to actions)
+            if (token != expected) conflict("preview")
+            if (points.length() == 0) return mapOf("token" to token, "actions" to actions)
+            for (i in 0 until points.length()) points.getJSONObject(i).put("undoToken", token)
+            save(pending, JSONObject().put("generation", generation).put("points", points).put("writes", writes))
+            recover()
+        }
+        return mapOf("token" to token, "actions" to actions)
     }
 
     fun restore(id: String?): Map<String, Any> {
@@ -313,6 +472,19 @@ class WorkspaceHistory(private val files: WorkspaceFiles, private val state: Pat
     }
 
     companion object {
+        fun digestFile(path: Path): String {
+            val hash = java.security.MessageDigest.getInstance("SHA-256")
+            Files.newInputStream(path).use { input ->
+                val buffer = ByteArray(65536)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    hash.update(buffer, 0, n)
+                }
+            }
+            return hash.digest().toHexString()
+        }
+
         private const val EMPTY_DIR = "empty-directory"
         private val digest = Regex("[0-9a-f]{64}")
         private val checkpointId = Regex("[0-9]{13}-[0-9a-f-]{36}")
@@ -347,7 +519,7 @@ class WorkspaceHistory(private val files: WorkspaceFiles, private val state: Pat
             if (Files.isDirectory(objects)) Files.newDirectoryStream(objects).use { entries ->
                 for (file in entries) {
                     require(Files.isRegularFile(file, NOFOLLOW_LINKS))
-                    require(file.fileName.toString() == WorkspaceFiles.revision(WorkspaceFiles.bytes(file)))
+                    require(file.fileName.toString() == digestFile(file))
                 }
             }
             val paths = WorkspaceFiles(stage.resolve("paths"))

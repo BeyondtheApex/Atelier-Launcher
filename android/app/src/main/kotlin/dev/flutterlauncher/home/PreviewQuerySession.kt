@@ -34,8 +34,9 @@ internal class PreviewQuerySession(
     private val active: () -> Boolean
 ) : IPreviewQueries.Stub() {
     private val context = owner.applicationContext
-    val previewAgent = PreviewAgent(context, project, capabilities)
-    fun wallpaperOrigin() = WallpaperFrame.origin(owner.intent.getStringExtra("previewSlot"), session)
+    val previewAgent = PreviewAgent(context, project, capabilities, session)
+    private val automation = AutomationBinding(context, project, session,
+        if (owner is AotPreviewActivity) "aot" else "jit", owner.intent.getStringExtra(PreviewLayers.ROLE) ?: "launcher")
     private val commandOwner = "preview:$session"
     private val storage = PreviewStorage(context, session, project, owner.intent.getStringExtra("draft"), owner.intent.getStringExtra("previewSlot"))
     private val apps = PreviewApps(context, session, project, owner.intent.getStringExtra("draft"), owner.intent.getStringExtra("previewSlot"))
@@ -91,6 +92,7 @@ internal class PreviewQuerySession(
         sensors.close()
         haptics.close()
         RunnerDartClient.cancel(commandOwner)
+        automation.close()
         previewAgent.close()
         gestures.cancel()
         if (Looper.myLooper() == Looper.getMainLooper()) widgets.invalidate() else main.post { widgets.invalidate() }
@@ -149,11 +151,12 @@ internal class PreviewQuerySession(
         rows(protocol, contacts, MethodCall("contacts.search", mapOf("query" to query, "fields" to fields?.toList(), "limit" to limit)))
 
     override fun bindTool(protocol: Int, register: Boolean, descriptor: String, peer: IRendererTool) = agentReply(protocol) {
-        previewAgent.bindTool(register, descriptor, peer.asBinder(), runnerUid)
+        if (register && descriptor == "@automation") automation.attach(peer.asBinder(), runnerUid)
+        else previewAgent.bindTool(register, descriptor, peer.asBinder(), runnerUid)
     }
 
     override fun dartCommand(protocol: Int, operation: String, arguments: String) = agentReply(protocol) {
-        require(operation in setOf("dart.capture", "dart.reload", "dart.list", "dart.start", "dart.read", "dart.input", "dart.cancel") && arguments.length <= 160000)
+        require(operation in setOf("dart.capture", "dart.media", "dart.reload", "dart.list", "dart.start", "dart.read", "dart.input", "dart.cancel") && arguments.length <= 160000)
         if (!capabilities.allows(operation)) throw HostError("undeclared", "项目未声明 $operation")
         val fields = jsonValue(JSONObject(arguments)) as Map<*, *>
         val spec = HostOperations.get(context).describe(operation)

@@ -10,11 +10,30 @@ import ai.koog.prompt.dsl.prompt
 import ai.koog.prompt.llm.LLMCapability
 import ai.koog.prompt.llm.LLMProvider
 import ai.koog.prompt.llm.LLModel
+import ai.koog.prompt.message.MessagePart
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AgentWorkflowTest {
+    @Test fun sendsEveryImageInOrderWithTheUserPrompt() = runBlocking {
+        val photos = listOf("YQ==", "Yg==", "Yw==", "ZA==", "ZQ==", "Zg==").map {
+            KoogRuntime.image("data:image/jpeg;base64,$it")
+        }
+        val received = mutableListOf<MessagePart>()
+        val agent = AIAgent(
+            promptExecutor = getMockExecutor { mockLLMAnswer("Six images").asDefaultResponse },
+            strategy = launcherWorkflow(photos) { false },
+            agentConfig = AIAgentConfig(maxAgentIterations = 5, prompt = prompt("test") {},
+                model = LLModel(LLMProvider.OpenAI, "test", listOf(LLMCapability.Vision.Image))),
+            toolRegistry = ToolRegistry.builder().build()
+        ) {
+            handleEvents { onLLMCallStarting { received.addAll(it.prompt.messages.last().parts) } }
+        }
+        assertEquals("Six images", agent.run("Compare"))
+        assertEquals(listOf(MessagePart.Text("Compare")) + photos.map { MessagePart.Attachment(it) }, received)
+    }
+
     @Test fun reportsToolFailureToTheNextModelRequest() = runBlocking {
         val lookup = TestBlankTool("preview__current")
         val mock = getMockExecutor {

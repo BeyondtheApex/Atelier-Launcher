@@ -37,7 +37,7 @@ internal class PreviewContacts(session: String) :
             }
             "contacts.describeSelected" -> mapOf("name" to selected(call.argument("reference")).name())
             "contacts.openSelected" -> { selected(call.argument("reference")); null }
-            else -> throw HostError("unavailable", "联系人夹具不支持此操作")
+            else -> throw HostError("unavailable", "联系人模拟数据不支持此操作")
         }
     }
 

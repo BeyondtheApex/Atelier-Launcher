@@ -23,9 +23,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import kotlinx.coroutines.launch
@@ -36,6 +39,7 @@ private enum class Destination(val label: Int, val icon: Int, val screen: Class<
     Processes(R.string.background_processes, R.drawable.studio_terminal, BackgroundProcessesActivity::class.java),
     Resources(R.string.resource_title, R.drawable.studio_activity, ResourcesActivity::class.java),
     Backups(R.string.ui_backup_center, R.drawable.studio_archive, BackupsActivity::class.java),
+    Remotes(R.string.remote_center, R.drawable.studio_git, RemoteActivity::class.java),
     Packages(R.string.workspace_packages, R.drawable.studio_box, PackagesActivity::class.java),
     Appearance(R.string.workspace_appearance, R.drawable.studio_brush, AppearanceActivity::class.java),
     Requests(R.string.workspace_requests, R.drawable.studio_bell, RuntimeRequestsActivity::class.java),
@@ -155,7 +159,10 @@ internal class WorkspaceWindow(private val activity: Activity, private val showW
                     drawer.close()
                 }
             }
-            val railWidth = if (maxWidth <= 1020.dp) 181.dp else 220.dp
+            val extraWidth = 132.dp * (LocalDensity.current.fontScale - 1f).coerceIn(0f, 1f)
+            val railWidth = ((if (maxWidth <= 1020.dp) 181.dp else 220.dp) + extraWidth)
+                .coerceAtMost(maxWidth / 3f)
+            val drawerWidth = minOf(236.dp + extraWidth, 360.dp, (maxWidth - 48.dp).coerceAtLeast(0.dp))
             val body: @Composable () -> Unit = {
                 Row(Modifier.windowInsetsPadding(bars.only(WindowInsetsSides.Horizontal))) {
                     if (wide) Navigation(railWidth, bars.only(WindowInsetsSides.Vertical), false) {}
@@ -206,10 +213,10 @@ internal class WorkspaceWindow(private val activity: Activity, private val showW
             }
             if (wide) body() else ModalNavigationDrawer(drawerState = drawer, drawerContent = {
                 ModalDrawerSheet(
-                    modifier = Modifier.width(236.dp),
+                    modifier = Modifier.width(drawerWidth),
                     drawerContainerColor = colorResource(R.color.workspace_rail),
                     windowInsets = WindowInsets(0, 0, 0, 0)
-                ) { Navigation(236.dp, bars, true, ::closeDrawer) }
+                ) { Navigation(drawerWidth, bars, true, ::closeDrawer) }
             }) { body() }
             BackHandler(enabled = !wide && drawerVisible(), onBack = ::closeDrawer)
         }
@@ -224,11 +231,19 @@ internal class WorkspaceWindow(private val activity: Activity, private val showW
 
     @Composable
     private fun Navigation(width: Dp, insets: WindowInsets, modal: Boolean, close: () -> Unit) {
-        Column(Modifier.width(width).fillMaxHeight().background(colorResource(R.color.workspace_rail))
+        BoxWithConstraints(Modifier.width(width).fillMaxHeight().background(colorResource(R.color.workspace_rail))
             .windowInsetsPadding(insets).padding(10.dp)) {
-            Row(Modifier.heightIn(min = 58.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            NavigationContent(maxHeight < 480.dp, modal, close)
+        }
+    }
+
+    @Composable
+    private fun NavigationContent(compact: Boolean, modal: Boolean, close: () -> Unit) {
+        Column(Modifier.fillMaxSize()) {
+            if (!compact) Row(Modifier.heightIn(min = 58.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Glyph(R.drawable.studio_layers)
-                Text(stringResource(R.string.workspace_brand), Modifier.weight(1f).padding(start = 8.dp), fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.workspace_brand), Modifier.weight(1f).padding(start = 8.dp),
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 Destination.entries.forEach { dest ->
@@ -241,21 +256,24 @@ internal class WorkspaceWindow(private val activity: Activity, private val showW
                         else navigate(dest, modal)
                     }
                 }
-                appearance?.origin?.let { origin ->
-                    Text(stringResource(R.string.studio_request_source) + " · " + origin.description(activity),
-                        Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelSmall)
-                }
-                if (agentVisible) NavItem(R.drawable.studio_spark, R.string.workspace_agent, false, appearance?.agent) {
-                    close()
-                    AgentOverlay.open(activity, null)
-                }
             }
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton({ close(); HomeRole.choose(activity, 81) }, Modifier.fillMaxWidth(), contentPadding = PaddingValues(8.dp)) {
-                Text(stringResource(R.string.ui_choose_default_launcher))
+            HorizontalDivider()
+            appearance?.origin?.let { NavigationSource(it.description(activity), compact) }
+            if (agentVisible) NavItem(R.drawable.studio_spark, R.string.workspace_agent, false, appearance?.agent) {
+                close()
+                AgentOverlay.open(activity, null)
             }
-            OutlinedButton({ close(); WallpaperDeployment.open(activity) }, Modifier.fillMaxWidth(), contentPadding = PaddingValues(8.dp)) {
-                Text(stringResource(R.string.open_wallpaper))
+            fun chooseHome() { close(); HomeRole.choose(activity, 81) }
+            fun openWallpaper() { close(); WallpaperDeployment.open(activity) }
+            if (compact) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    IconAction(R.drawable.studio_grid, R.string.ui_choose_default_launcher, act = ::chooseHome)
+                    IconAction(R.drawable.studio_brush, R.string.open_wallpaper, act = ::openWallpaper)
+                }
+            } else {
+                NavigationButton(R.string.ui_choose_default_launcher, ::chooseHome)
+                Spacer(Modifier.height(4.dp))
+                NavigationButton(R.string.open_wallpaper, ::openWallpaper)
             }
         }
     }
@@ -313,11 +331,37 @@ private fun IconAction(icon: Int, label: Int, primary: Boolean = false, act: () 
 }
 
 @Composable
+private fun NavigationSource(description: String, compact: Boolean) {
+    val label = stringResource(R.string.studio_request_source)
+    var expanded by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { expanded = true }
+        .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text("$label · $description", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = if (compact) 1 else 2,
+            overflow = TextOverflow.Ellipsis)
+        Glyph(R.drawable.studio_info)
+    }
+    if (expanded) WorkspaceDialog(onDismissRequest = { expanded = false },
+        title = { Text(label) },
+        text = { Text(description, Modifier.verticalScroll(rememberScrollState())) },
+        confirmButton = { TextButton(onClick = { expanded = false }) { Text(stringResource(R.string.ui_close)) } })
+}
+
+@Composable
+private fun NavigationButton(label: Int, act: () -> Unit) {
+    OutlinedButton(act, Modifier.fillMaxWidth(), contentPadding = PaddingValues(8.dp)) {
+        Text(stringResource(label), textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.labelLarge.copy(lineBreak = LineBreak.Heading))
+    }
+}
+
+@Composable
 private fun NavItem(icon: Int, label: Int, active: Boolean, artwork: android.graphics.Bitmap? = null, act: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(onClick = act, color = if (active) colors.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
         shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth().semantics { selected = active }) {
-        Row(Modifier.heightIn(min = 44.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             StudioGlyph(artwork,icon)
             Text(stringResource(label), Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
         }

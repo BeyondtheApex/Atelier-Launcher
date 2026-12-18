@@ -94,6 +94,7 @@ class CompilerTools private constructor(private val directory: Path, private val
     }
 
     fun frontend(release: Boolean, packages: Path, work: Path, portable: Boolean = false) = frontendCommand().apply {
+        add("-Dlauncher.hosted=true")
         add("--sdk-root")
         add(directory.resolve(if (release) "flutter_patched_sdk_product" else "flutter_patched_sdk").toString() + "/")
         val config = if (portable) "org-dartlang-preview:///sources/.dart_tool/package_config.json" else packages.toString()

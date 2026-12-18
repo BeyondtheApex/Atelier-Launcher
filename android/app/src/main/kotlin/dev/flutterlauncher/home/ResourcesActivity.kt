@@ -114,6 +114,8 @@ class ResourcesActivity : ComponentActivity() {
                 }
             }
             if (sample != null) {
+                if (!sessions && (state.runner?.resources?.workspaceDiskBytes ?: -1L) < 0)
+                    Text(stringResource(R.string.render_incomplete), color = MaterialTheme.colorScheme.error)
                 val buckets = remember(sample) { sample.disk.entries.groupBy { DiskGroup.forPath(it.key) } }
                 val totals = remember(sample) { DiskGroup.entries.associateWith { category -> buckets[category].orEmpty().sumOf { it.value.allocated } } }
                 val about = {
@@ -214,7 +216,7 @@ class ResourcesActivity : ComponentActivity() {
                                 Text(stringResource(R.string.workspace_paths), style = MaterialTheme.typography.titleSmall)
                             }
                             items(rows, key = { it.key }) { (path, disk) ->
-                                val owner = if (kind == DiskGroup.Source) sample.owners[path.removePrefix("files/projects/")] else null
+                                val owner = if (kind == DiskGroup.Source) sample.owners[path.substringAfterLast('/')] else null
                                 WorkspaceRow(R.drawable.studio_file, owner ?: path,
                                     if (owner != null) path else stringResource(R.string.workspace_logical, size(disk.logical)), {
                                     val metadata = listOfNotNull(disk.path, sizes(disk), stamp(disk.lastWrite),

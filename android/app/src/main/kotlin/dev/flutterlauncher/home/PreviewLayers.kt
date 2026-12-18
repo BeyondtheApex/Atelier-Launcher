@@ -8,10 +8,14 @@ import android.net.Uri
 import android.os.*
 import org.json.JSONObject
 import java.util.UUID
+import dev.flutterlauncher.contract.HiddenLayer
+import dev.flutterlauncher.contract.PreviewBackground
 
 /** The manager owns membership, independent of which task currently supplies the foreground window. */
 class PreviewLayers : ContentProvider() {
     private val layers = mutableMapOf<Pair<String, String>, Bundle>()
+    // Descriptors stay out of the membership bundles returned to tools and other layers.
+    private val photos = mutableMapOf<String, ParcelFileDescriptor>()
     private val main = Handler(Looper.getMainLooper())
 
     override fun onCreate() = true
@@ -29,19 +33,42 @@ class PreviewLayers : ContentProvider() {
                 try {
                     peer.linkToDeath({ main.post { call("end", null, b) } }, 0)
                 } catch (_: RemoteException) { return Bundle() }
-                b.putBoolean(SHOW, true)
+                val previous = old?.takeIf { it.getString("session") == b.getString("session") }
+                b.putBoolean(SHOW, previous?.getBoolean(SHOW) ?: true)
+                b.putString(WHEN_HIDDEN, previous?.getString(WHEN_HIDDEN) ?: HiddenLayer.KEEP_RUNNING.name)
+                if (role == OutputTargets.HOME) {
+                    if (previous == null) photos.remove(id)?.close()
+                    b.putString(PreviewBackground.KEY, previous?.getString(PreviewBackground.KEY))
+                }
                 layers[key] = b
                 update(id)
-                if (role == OutputTargets.PAPER) layers[other]?.takeIf { it.getBoolean(SHOW) }?.let { foreground(it) }
+                if (role == OutputTargets.PAPER) layers[other]?.let { foreground(it) }
             }
             "end" -> if (old != null && old.getString("session") == b.getString("session") &&
                 (b.getBinder("renderer") == null || b.getBinder("renderer") == old.getBinder("renderer"))) {
                 layers.remove(key)
+                if (role == OutputTargets.HOME) photos.remove(id)?.close()
                 layers[other]?.let {
                     it.putBoolean(SHOW, true)
                     update(id)
                     if (b.getBoolean("focus")) foreground(it)
                 }
+            }
+            "background" -> {
+                @Suppress("DEPRECATION")
+                val image = b.getParcelable<ParcelFileDescriptor>(PreviewBackground.IMAGE)
+                val choice = PreviewBackground.read(b.getString(PreviewBackground.KEY))
+                if (role == OutputTargets.HOME && old != null && old.getString("session") == b.getString("session") &&
+                    layers[other] == null && (choice == PreviewBackground.PHOTO) == (image != null)) {
+                    photos.remove(id)?.close()
+                    if (image != null) photos[id] = image
+                    old.putString(PreviewBackground.KEY, choice.name)
+                    update(id)
+                } else image?.close()
+            }
+            "hiddenBehavior" -> if (old != null && old.getString("session") == b.getString("session")) {
+                old.putString(WHEN_HIDDEN, hiddenLayer(b).name)
+                update(id)
             }
             "toggle" -> if (old != null && old.getString("session") == b.getString("session")) {
                 if (b.getBoolean(SHOW) || layers[other]?.getBoolean(SHOW) == true) {
@@ -73,8 +100,14 @@ class PreviewLayers : ContentProvider() {
                     data = Bundle().apply {
                         putBoolean("desktop", home?.getBoolean(SHOW) == true)
                         putBoolean("paper", paper?.getBoolean(SHOW) == true)
-                        putBoolean("hosted", home != null)
+                        putBinder("launcher", home?.getBinder("renderer"))
+                        putString(WHEN_HIDDEN, hiddenLayer(info).name)
                         putBinder("peer", paper?.getBinder("renderer"))
+                        if (info === home) {
+                            val choice = PreviewBackground.read(info.getString(PreviewBackground.KEY)).active(paper != null)
+                            putString(PreviewBackground.KEY, choice.name)
+                            if (choice == PreviewBackground.PHOTO) putParcelable(PreviewBackground.IMAGE, photos[group])
+                        }
                     }
                 })
             }
@@ -91,6 +124,9 @@ class PreviewLayers : ContentProvider() {
         const val GROUP = "previewId"
         const val ROLE = "outputTarget"
         const val SHOW = "layerVisible"
+        const val WHEN_HIDDEN = "whenHidden"
+        fun hiddenLayer(info: Bundle?) = HiddenLayer.entries.firstOrNull { it.name == info?.getString(WHEN_HIDDEN) }
+            ?: HiddenLayer.KEEP_RUNNING
         val uri = Uri.parse("content://dev.flutterlauncher.home.layers")
         fun targets(c: Context, project: String, build: String?): JSONObject {
             if (build != null) return OutputTargets.build(ProjectCompiler(c).build(project, build).receipt.parent)

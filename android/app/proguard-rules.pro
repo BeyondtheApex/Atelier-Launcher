@@ -1,3 +1,4 @@
+-keep class dev.flutterlauncher.home.GitNative { *; }
 # TypeDescription initializes its logger with Class.getPackage().getName().
 -keepnames class org.yaml.snakeyaml.TypeDescription
 -keeppackagenames org.yaml.snakeyaml.**

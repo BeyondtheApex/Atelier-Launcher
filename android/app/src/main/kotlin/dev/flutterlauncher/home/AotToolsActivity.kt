@@ -29,12 +29,7 @@ open class AotToolsActivity : PreviewToolsHost() {
 class SecondAotToolsActivity : AotToolsActivity()
 
 @Composable
-internal fun PreviewSessionActions(tools: ComponentActivity, root: Activity, origin: Bundle, confirm: (Int) -> Unit) {
-    val project = requireNotNull(root.intent.getStringExtra(AotPreviewActivity.PROJECT))
-    val draft = requireNotNull(root.intent.getStringExtra("draft"))
-    PreviewToolButton(R.string.studio_edit_preview_profile) {
-        tools.startActivity(WallpaperActivity.intent(tools, project, draft, "settings").putExtra(WallpaperFrame.ORIGIN, origin))
-    }
+internal fun PreviewSessionActions(confirm: (Int) -> Unit) {
     PreviewToolButton(R.string.ui_apply_preview_settings) { confirm(R.string.ui_apply_preview_settings) }
     PreviewToolButton(R.string.ui_end_preview) { confirm(R.string.ui_end_preview) }
 }

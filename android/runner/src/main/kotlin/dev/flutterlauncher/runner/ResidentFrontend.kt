@@ -69,7 +69,8 @@ internal class ResidentFrontend(private val context: Context, private val slot: 
                         }
                         val child = tools.start(args, work.toFile())
                         process = child
-                        val compiler = Frontend(work, sourceUri(entry),
+                        automationEntry(context, work, sourceUri(entry), manifest.targets)
+                        val compiler = Frontend(work, "org-dartlang-preview:///launcher_entry.dart",
                             child.inputStream.bufferedReader(), child.outputStream.bufferedWriter())
                         compiler.send("compile " + compiler.entryUri)
                         val full = compiler.kernel()

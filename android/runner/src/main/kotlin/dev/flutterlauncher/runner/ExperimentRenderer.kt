@@ -27,6 +27,7 @@ import java.util.concurrent.TimeUnit
 open class ExperimentRenderer : Service() {
     private val main = Handler(Looper.getMainLooper())
     private var engine: FlutterEngine? = null
+    private lateinit var frames: dev.flutterlauncher.contract.AutomationEndpoint
     private lateinit var work: File
     private lateinit var socket: File
     private var reader: ImageReader? = null
@@ -56,6 +57,7 @@ open class ExperimentRenderer : Service() {
                 installRunnerEngine(this@ExperimentRenderer, work.resolve("assets.apk"), work.resolve("initial.dill"), socket, false)
                 val runtime = FlutterEngine(applicationContext, emptyArray(), false)
                 engine = runtime
+                frames = dev.flutterlauncher.contract.AutomationEndpoint(runtime.dartExecutor.binaryMessenger, android.os.Process.myUid()) { }
                 registerRunnerPlugins(runtime)
                 val surface = ImageReader.newInstance(720, 960, PixelFormat.RGBA_8888, 3)
                 reader = surface
@@ -88,6 +90,12 @@ open class ExperimentRenderer : Service() {
         }
         override fun ready() = displayed
         override fun pssKb() = Debug.getPss()
+        override fun frame(request: String): ParcelFileDescriptor {
+            check(displayed)
+            val pipe = ParcelFileDescriptor.createReliablePipe()
+            frames.frame(request, pipe[1])
+            return pipe[0]
+        }
         override fun capture(): ParcelFileDescriptor {
             check(displayed) { "surface_unavailable" }
             val bitmap = ui {

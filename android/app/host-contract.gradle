@@ -30,6 +30,17 @@ def validateSchema(Object node, String path) {
         validateSchema(node.additionalProperties, "${path}.additionalProperties")
 }
 
+// ModelToolOutput only accepts scalars or lists of scalars for a metadata leaf.
+def validateModelOutput(Map schema, Object rule, String path) {
+    def item = schema.type == 'array' ? schema.items : schema
+    if (rule == 'metadata' && item?.type in ['object', 'array'])
+        throw new GradleException("Metadata requires explicit field rules at $path")
+    if (rule instanceof Map) rule.each { key, child ->
+        def field = item?.properties?.get(key)
+        if (field instanceof Map) validateModelOutput(field, child, "$path.$key")
+    }
+}
+
 def verify = tasks.register('verifyHostContract') {
     inputs.files(contract, sdk, manifest, fileTree(host) { include '*.java' }, fileTree(kotlinHost) { include '*.kt' })
     inputs.property('pluginOperations', linkedPlugins.collectMany { it.methods.values().toList() })
@@ -88,6 +99,7 @@ def verify = tasks.register('verifyHostContract') {
         definitions.each { name, op ->
             validateSchema(op.parameters, name + '.parameters')
             validateSchema(op.returns, name + '.returns')
+            if (op.delegatable) validateModelOutput(op.returns, op.modelOutput, name + '.modelOutput')
             if (op.containsKey('systemEffect') && (!(op.systemEffect instanceof Boolean) ||
                     (op.systemEffect && (op.result == 'stream' || !op.errors.containsAll(['request_conflict','effect_unconfirmed','not_started'])))))
                 throw new GradleException("Invalid system effect contract: $name")

@@ -31,9 +31,11 @@ internal abstract class PreviewFixture(
         invalidate()
         generation++
         mode = next
+        onSelected()
     }
 
     protected open fun invalidate() {}
+    protected open fun onSelected() {}
 
     fun applies(call: MethodCall): Boolean {
         val target = when (call.method) {
@@ -66,7 +68,7 @@ internal abstract class PreviewFixture(
 
     fun requireAvailable() {
         if (mode == FixtureMode.DENIED) throw HostError("permission_missing", "模拟数据源已拒绝访问")
-        if (mode == FixtureMode.MISSING) throw HostError("unavailable", "夹具不可用")
+        if (mode == FixtureMode.MISSING) throw HostError("unavailable", "模拟数据源不可用")
         if (mode == FixtureMode.TIMEOUT) throw HostError("timeout", "模拟数据源请求超时")
         if (mode == FixtureMode.INTERRUPTED) throw HostError("cancelled", "模拟数据源已中断")
     }

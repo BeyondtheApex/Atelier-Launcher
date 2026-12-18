@@ -70,13 +70,15 @@ class LayerBridge(context: Context, messenger: BinaryMessenger, private val grou
     private val channel = MethodChannel(messenger, "dev.flutterlauncher/layers")
     private var broker: Messenger? = null
     private var online = false
+    private var enabled = true
     private var closed = false
     private val buffers = LayerBuffers(context, messenger, role, project, surface)
     private val receiver = Messenger(Handler(Looper.getMainLooper()) { msg ->
         if (closed) return@Handler true
         if (msg.what in 10..19) {
             buffers.receive(msg)
-        } else if (msg.what == 4) channel.invokeMethod("message", msg.data.getByteArray("payload"))
+        } else if (!enabled) return@Handler true
+        else if (msg.what == 4) channel.invokeMethod("message", msg.data.getByteArray("payload"))
         else {
             online = msg.what == 2
             buffers.connect(if (online) msg.replyTo else null)
@@ -86,6 +88,23 @@ class LayerBridge(context: Context, messenger: BinaryMessenger, private val grou
     })
     init { buffers.receiver = receiver }
     fun resetBuffers() = buffers.reset()
+
+    // Leave the router without disposing Dart's slots. Rejoining uses the
+    // same discovery and shared-memory handshake as a new peer.
+    fun setEnabled(value: Boolean) {
+        if (closed || enabled == value) return
+        enabled = value
+        if (value) post(1) else {
+            post(3)
+            offline()
+        }
+    }
+
+    private fun offline() {
+        online = false
+        buffers.connect(null)
+        channel.invokeMethod("connected", false)
+    }
     private fun post(code: Int, bytes: ByteArray? = null): Boolean {
         val service = broker ?: return false
         return try {
@@ -118,13 +137,11 @@ class LayerBridge(context: Context, messenger: BinaryMessenger, private val grou
     override fun onServiceConnected(name: ComponentName, service: IBinder) {
         if (closed) return
         broker = Messenger(service)
-        post(1)
+        if (enabled) post(1)
     }
     override fun onServiceDisconnected(name: ComponentName) {
         broker = null
-        online = false
-        buffers.connect(null)
-        channel.invokeMethod("connected", false)
+        if (enabled) offline()
     }
     override fun close() {
         if (closed) return

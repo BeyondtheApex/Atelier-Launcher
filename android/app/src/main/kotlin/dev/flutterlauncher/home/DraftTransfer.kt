@@ -68,9 +68,37 @@ internal class DraftTransfer(private val context: Context, private val project: 
         } finally { Files.deleteIfExists(args) }
     }
 
+    fun importFileLocked(name: String, expected: String, input: java.io.InputStream): String {
+        importHistory()
+        val stage = Files.createTempFile(Files.createDirectories(base), ".import-file-", ".bin")
+        try {
+            java.io.DataOutputStream(Files.newOutputStream(stage).buffered()).use { output ->
+                output.writeUTF(name)
+                output.writeUTF(expected)
+                val buffer = ByteArray(65536)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (output.size().toLong() + count > IRunner.MAX_AOT_BYTES)
+                        throw HostError("too_large", "文件超过项目大小限制")
+                    output.write(buffer, 0, count)
+                }
+            }
+            Files.write(pending, byteArrayOf(1))
+            val value = ParcelFileDescriptor.open(stage.toFile(), ParcelFileDescriptor.MODE_READ_ONLY).use { file ->
+                RunnerSourceClient.response(context) { runner, reply ->
+                    runner.workspaceChange(IRunner.PROTOCOL_VERSION, project, "files.import", file, reply)
+                }
+            }
+            refreshSummary()
+            return value.getJSONObject("value").optJSONObject("revisions")?.getString(name) ?: expected
+        } finally { Files.deleteIfExists(stage) }
+    }
+
     fun invokeLocked(call: ProjectOperation): Map<*, *> {
         importHistory()
-        val edits = call.method in setOf("files.applyPatch", "changes.restore", "packages.checkout", "packages.applyResolution")
+        val edits = call.method == "changes.agentUndo" && call.arguments.containsKey("token") ||
+            call.method in setOf("files.applyPatch", "changes.restore", "packages.checkout", "packages.applyResolution")
         if (edits) Files.write(pending, byteArrayOf(1))
         val result = request(call)
         if (edits) refreshSummary()

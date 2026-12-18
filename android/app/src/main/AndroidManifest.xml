@@ -195,8 +195,12 @@
             android:configChanges="assetsPaths|orientation|keyboardHidden|screenSize|screenLayout" android:label="@string/wallpaper_activity_name"/>
         <activity android:name=".ModelSettingsActivity" android:exported="false"
             android:theme="@style/ManagementTheme"/>
+        <activity android:name=".RemoteActivity" android:exported="false" android:theme="@style/ManagementTheme"/>
+        <activity android:name=".GitActivity" android:exported="false" android:theme="@style/ManagementTheme"/>
         <activity android:name=".ProjectAccessActivity" android:label="@string/studio_access" android:exported="false"
             android:theme="@style/ManagementTheme"/>
+        <activity android:name=".RenderGalleryActivity" android:exported="false"
+            android:theme="@style/ManagementTheme" android:label="@string/render_gallery"/>
         <activity android:name=".ProjectOutputActivity" android:exported="false"
             android:theme="@style/ManagementTheme" android:label="@string/ui_diagnostics_and_export"/>
         <activity android:name=".WorkspaceHistoryActivity" android:exported="false"

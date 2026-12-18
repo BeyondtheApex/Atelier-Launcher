@@ -125,10 +125,16 @@ class RunnerService : Service() {
             worker.execute {
                 val sample = RunnerResources().apply {
                     val disk = RunnerDisk()
+                    workspaceUsage = emptyArray()
+                    try {
+                        workspaceUsage = disk.workspace(File(filesDir, "projects"))
+                        workspaceDiskBytes = workspaceUsage.sumOf { it.allocated }
+                    } catch (_: Exception) {
+                        workspaceDiskBytes = -1
+                    }
                     try {
                         removedSourceBytes = if (clear) DevelopmentCache.bytes(this@RunnerService, clear = true) else 0
                         cleanableSourceBytes = DevelopmentCache.bytes(this@RunnerService, clear = false)
-                        workspaceDiskBytes = disk.allocated(File(filesDir, "projects"))
                         compilerDiskBytes = disk.allocated(File(noBackupFilesDir, "compiler"))
                         cacheDiskBytes = disk.allocated(cacheDir)
                         candidateDiskBytes = disk.allocated(File(noBackupFilesDir, "candidates"))
@@ -138,7 +144,6 @@ class RunnerService : Service() {
                     } catch (_: Exception) {
                         cleanableSourceBytes = -1
                         removedSourceBytes = -1
-                        workspaceDiskBytes = -1
                         compilerDiskBytes = -1
                         cacheDiskBytes = -1
                     }
@@ -211,6 +216,35 @@ class RunnerService : Service() {
                                    archive: ParcelFileDescriptor?, reply: ParcelFileDescriptor) {
             submit(protocolVersion, archive, reply) {
                 ProjectDocuments.review(this@RunnerService, review, operation, archive, BuildOutput(reply))
+            }
+        }
+
+        override fun openRender(protocolVersion: Int, project: String, generation: String, filename: String): ParcelFileDescriptor {
+            requireHome()
+            require(protocolVersion == IRunner.PROTOCOL_VERSION && generation.isNotEmpty())
+            return RunnerDrafts(this@RunnerService).withLinkRoot(project, generation) { root, _ ->
+                val file = dev.flutterlauncher.home.RenderFiles.path(root, filename)
+                ParcelFileDescriptor.open(file.toFile(), ParcelFileDescriptor.MODE_READ_ONLY)
+            }
+        }
+
+        override fun saveRender(protocolVersion: Int, project: String, generation: String, filename: String, source: ParcelFileDescriptor) {
+            source.use {
+                requireHome()
+                require(protocolVersion == IRunner.PROTOCOL_VERSION && generation.isNotEmpty())
+                require(filename.length in 1..100 && filename.matches(Regex("""[\p{L}\p{N} _-]+\.(png|mp4)""")))
+                RunnerDrafts(this@RunnerService).withLinkRoot(project, generation) { root, _ ->
+                    val kind = if (filename.endsWith(".png")) "images" else "videos"
+                    val dest = dev.flutterlauncher.home.WorkspaceFiles(root).resolve("renders/$kind/$filename", false)
+                    java.nio.file.Files.createDirectories(dest.parent)
+                    val temp = java.nio.file.Files.createTempFile(dest.parent, ".media-", ".part")
+                    try {
+                        ParcelFileDescriptor.AutoCloseInputStream(source.dup()).use { input ->
+                            java.nio.file.Files.newOutputStream(temp).use { input.copyTo(it, 65536) }
+                        }
+                        java.nio.file.Files.move(temp, dest)
+                    } finally { java.nio.file.Files.deleteIfExists(temp) }
+                }
             }
         }
 

@@ -7,12 +7,17 @@ import io.flutter.FlutterInjector
 import io.flutter.embedding.engine.FlutterJNI
 import java.io.File
 
-internal fun installRunnerEngine(context: Context, assets: File, artifact: File, socket: File, aot: Boolean) {
+internal fun runnerAssets(context: Context, assets: File): AssetManager {
     val info = ApplicationInfo(context.applicationInfo)
     val paths = (info.splitSourceDirs ?: emptyArray()) + assets.path
     info.splitSourceDirs = paths
     info.splitPublicSourceDirs = paths.clone()
-    val bundle = context.packageManager.getResourcesForApplication(info).assets
+    return context.packageManager.getResourcesForApplication(info).assets
+}
+
+internal fun installRunnerEngine(context: Context, assets: File, artifact: File, socket: File, aot: Boolean,
+                                onStart: (FlutterJNI) -> Unit = {}) {
+    val bundle = runnerAssets(context, assets)
     check(aot || !socket.exists() || socket.delete()) { "Cannot retire old VM socket" }
     val library = File(context.applicationInfo.nativeLibraryDir, if (aot) "libflutter.so" else "libflutter_preview.so").path
     FlutterInjector.setInstance(FlutterInjector.Builder().setFlutterJNIFactory(object : FlutterJNI.Factory() {
@@ -27,6 +32,7 @@ internal fun installRunnerEngine(context: Context, assets: File, artifact: File,
             }
             override fun runBundleAndSnapshotFromLibrary(path: String, entry: String?, source: String?,
                 assets: AssetManager, arguments: List<String>?, engineId: Long) {
+                onStart(this)
                 super.runBundleAndSnapshotFromLibrary(path, entry, source, bundle, arguments, engineId)
             }
         }

@@ -11,11 +11,11 @@ import java.util.UUID
 
 /** Keep the authenticated binding while the user or Agent can interact with a child. */
 internal object RunnerDartClient {
-    val toolNames = setOf("dart.start", "dart.list", "dart.input", "dart.read", "dart.cancel", "dart.capture", "dart.reload")
+    val toolNames = setOf("dart.start", "dart.list", "dart.input", "dart.read", "dart.cancel", "dart.capture", "dart.reload", "dart.media")
     fun frames(context: Context) = context.cacheDir.resolve("dart-captures")
 
     suspend fun frame(context: Context, id: String, project: String? = null, caller: String? = null): Map<String, Any> {
-        val fd = handle(context, id, project, caller).capture()
+        val fd = handle(context, id, project, caller).frame("{}")
         val bytes = android.os.ParcelFileDescriptor.AutoCloseInputStream(fd).use { ModelInput.read(context, it, 4 * 1024 * 1024) }
         val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
         android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
@@ -97,6 +97,8 @@ internal object RunnerDartClient {
         val remote = runBlocking { handle(context, id, project, caller) }
         return try {
             when (call.method) {
+                "dart.media" -> RenderMedia.invoke(context, project, caller, id, requireNotNull(call.argument<String>("op")),
+                    JSONObject(call.arguments), true, { error("Unsupported event") }) { remote.frame(it.toString()) }
                 "dart.capture" -> runBlocking { frame(context, id, project, caller) }
                 "dart.reload" -> mapOf("state" to remote.reload(call.argument<String>("source")))
                 "dart.read" -> {
@@ -122,6 +124,49 @@ internal object RunnerDartClient {
                 throw HostError("reload_failed", failure.message.orEmpty().take(2048))
             throw HostError(if (failure.message == "busy") "busy" else "not_running", "执行器当前无法接受输入")
         }
+    }
+
+    /** Only ui.script starts a pump. Ordinary dart.start output is never treated as a command. */
+    fun automate(context: Context, project: String, caller: String, source: String,
+                 dispatch: (JSONObject) -> JSONObject): Map<String, String> {
+        val result = invoke(context, project, caller, ProjectOperation("dart.start",
+            mapOf("source" to source, "mode" to "console"))) as Map<*, *>
+        val id = result["run"] as String
+        val session = synchronized(sessions) { sessions[id] } ?: return mapOf("run" to id)
+        workers.launch {
+            val run = session.ready.await()
+            val line = StringBuilder()
+            var cursor = 0
+            try {
+                while (!session.release.isCompleted) {
+                    val page = JSONObject(run.read(cursor, true))
+                    check(!page.getBoolean("lost"))
+                    cursor = page.getInt("cursor")
+                    val events = page.getJSONArray("events")
+                    for (i in 0 until events.length()) {
+                        val item = events.getJSONObject(i)
+                        if (item.getString("stream") != "stdout") continue
+                        for (ch in item.getString("text")) {
+                            if (ch != '\n') {
+                                if (line.length < 17000) line.append(ch)
+                                continue
+                            }
+                            val data = line.toString()
+                            line.clear()
+                            if (!data.startsWith("@launcher-ui:")) continue
+                            check(!session.release.isCompleted && !run.finished())
+                            val response = try { dispatch(JSONObject(data.substringAfter(':'))) }
+                                catch (error: Exception) { JSONObject().put("error", HostError.from(error).code) }
+                            (response.toString() + "\n").chunked(12000).forEach { run.input(it, false) }
+                        }
+                    }
+                    if (!page.getBoolean("more") && page.getString("state") !in setOf("running", "compiling")) break
+                }
+            } catch (_: Exception) {
+                session.release.complete(Unit)
+            }
+        }
+        return mapOf("run" to id)
     }
 
     suspend fun directory(context: Context, project: String? = null, caller: String? = null) =
@@ -153,6 +198,7 @@ internal object RunnerDartClient {
     }
 
     fun cancel(caller: String) {
+        RenderMedia.cancel(caller)
         val owned = synchronized(sessions) { sessions.values.filter { it.caller == caller } }
         owned.forEach { it.release.complete(Unit) }
     }

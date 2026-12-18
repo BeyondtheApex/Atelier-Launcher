@@ -8,7 +8,7 @@
     <string name="preview_contacts_many">200 sample contacts</string>
     <string name="preview_contacts_empty">Empty address book</string>
     <string name="preview_contacts_denied">Simulate permission denial</string>
-    <string name="preview_contacts_missing">Missing fixture</string>
+    <string name="preview_contacts_missing">Simulate unavailable data source</string>
     <string name="preview_contacts_device">Device contacts</string>
     <string name="preview_contacts_current">%1$s (current)</string>
     <string name="preview_calendar_source">Calendar data source</string>

@@ -25,7 +25,7 @@ internal fun PreviewSourcePicker(files: List<String>, busy: Boolean, close: () -
         if (directory.isEmpty()) listOf("") else listOf("") + directory.split('/').runningReduce { parent, name -> "$parent/$name" }
     }
     val entries = remember(files, prefix) {
-        files.asSequence().filter { it.startsWith(prefix) }.map { it.removePrefix(prefix) }
+        files.asSequence().filter { it.startsWith(prefix) && it != prefix }.map { it.removePrefix(prefix) }
             .map { path ->
                 val folder = '/' in path
                 SourceEntry(path.substringBefore('/'), folder)
@@ -57,15 +57,16 @@ internal fun PreviewSourcePicker(files: List<String>, busy: Boolean, close: () -
                     key(directory) {
                         LazyColumn {
                             items(entries, key = { it.name }) { entry ->
+                                val locked = !entry.folder && prefix.startsWith(".launcher/packages/")
                                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                                    .clickable(enabled = !busy, role = Role.Button) {
+                                    .clickable(enabled = !busy && !locked, role = Role.Button) {
                                         val path = prefix + entry.name
                                         if (entry.folder) directory = path else open(path)
                                     }.padding(horizontal = 6.dp, vertical = 8.dp),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Icon(painterResource(if (entry.folder) R.drawable.studio_folder else R.drawable.studio_file),
                                         null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(entry.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                                    Text(if (locked) stringResource(R.string.preview_read_only, entry.name) else entry.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
                                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     if (entry.folder) Icon(painterResource(R.drawable.studio_chev), null, Modifier.size(16.dp))
                                 }

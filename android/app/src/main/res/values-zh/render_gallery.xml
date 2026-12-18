@@ -1,0 +1,13 @@
+<resources>
+    <string name="render_gallery">渲染与录制</string>
+    <string name="render_hint">查看图片、播放视频或保存到系统相册</string>
+    <string name="render_empty">项目保存的图片和录制视频会显示在这里</string>
+    <string name="render_failed">加载失败，请刷新重试</string>
+    <string name="render_save">保存到系统</string>
+    <string name="render_saved">已保存到系统相册</string>
+    <string name="render_document">已保存到系统</string>
+    <string name="render_saving">正在保存…</string>
+    <string name="render_error">文件保存失败</string>
+    <string name="render_invalid">无法预览</string>
+    <string name="render_close">关闭</string>
+</resources>

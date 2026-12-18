@@ -24,7 +24,7 @@ internal class PreviewCalendar(session: String, private val stopSubscription: Ru
             "calendar.listCalendars" -> if (count == 0) emptyList() else listOf(
                 mapOf("id" to 1L, "name" to "Preview calendar", "reference" to "preview-calendar-1"))
             "calendar.readEvents" -> events(PersonalData.EventQuery(call), count)
-            else -> throw HostError("unavailable", "日历夹具不支持此操作")
+            else -> throw HostError("unavailable", "日历模拟数据不支持此操作")
         }
     }
 

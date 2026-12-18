@@ -15,6 +15,10 @@ import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mikepenz.markdown.compose.extendedspans.ExtendedSpans
+import com.mikepenz.markdown.compose.extendedspans.RoundedCornerSpanPainter
+import com.mikepenz.markdown.model.markdownExtendedSpans
 import com.mikepenz.markdown.compose.components.markdownComponents
 import com.mikepenz.markdown.compose.elements.MarkdownCodeFence
 import com.mikepenz.markdown.m3.Markdown
@@ -69,8 +73,17 @@ private fun prettyJson(value: Any?): String? = when (value) {
     CompositionLocalProvider(LocalUriHandler provides webLinks) {
         Markdown(source, modifier = modifier, typography = markdownTypography(
             paragraph = type.bodyMedium, code = type.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            inlineCode = type.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
             h1 = type.titleLarge, h2 = type.titleMedium, h3 = type.titleSmall
-        ), components = markdownComponents(codeFence = { node ->
+        ), extendedSpans = markdownExtendedSpans {
+            remember {
+                ExtendedSpans(RoundedCornerSpanPainter(
+                    cornerRadius = 4.sp,
+                    padding = RoundedCornerSpanPainter.TextPaddingValues(horizontal = 2.sp),
+                    topMargin = 2.sp, bottomMargin = 2.sp
+                ))
+            }
+        }, components = markdownComponents(codeFence = { node ->
             MarkdownCodeFence(node.content, node.node) { code, language, _ -> AgentCode(code, language) }
         }))
     }

@@ -124,7 +124,10 @@ class LayerIpc {
       return;
     }
     final bytes = call.arguments as Uint8List;
-    final row = _codec.decodeMessage(ByteData.sublistView(bytes)) as List;
+    // MethodChannel can return a slice at an odd offset. The nested codec
+    // aligns typed lists relative to the start of its own message.
+    final aligned = bytes.offsetInBytes % 8 == 0 ? bytes : Uint8List.fromList(bytes);
+    final row = _codec.decodeMessage(ByteData.sublistView(aligned)) as List;
     final name = row[1] as String;
     final id = row[3] as int;
     switch (row[0]) {

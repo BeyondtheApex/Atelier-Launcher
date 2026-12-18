@@ -12,7 +12,7 @@ import java.nio.file.Files
 internal data class ProjectPreview(val jit: Boolean, val slot: String, val status: Int, val task: ActivityManager.AppTask)
 internal data class ProjectItem(val id: String, val name: String, val source: ShellProjects.Project?, val profiles: Int, val files: Long,
     val jit: Boolean, val builds: List<ProjectCompiler.Build>, val previews: List<ProjectPreview>, val declarations: Int?,
-    val published: DesktopDeployment.Version? = null, val targets: Set<String> = emptySet())
+    val published: DesktopDeployment.Version? = null, val targets: Set<String> = emptySet(), val repository: Boolean = false)
 internal data class ProjectLibrary(val items: List<ProjectItem>, val damaged: List<String>, val current: DesktopDeployment.Version,
     val previous: DesktopDeployment.Version?, val history: List<BuildJobs.HistoryEntry>,
     val wallpaper: DesktopDeployment.Version?, val previousWallpaper: DesktopDeployment.Version?)
@@ -93,7 +93,8 @@ internal class ProjectsState(private val app: Application) : AndroidViewModel(ap
                 val targets = if (record == null || id != selected) emptySet() else runCatching {
                     PreviewLayers.targets(app, id, null).keys().asSequence().toSet()
                 }.getOrDefault(emptySet())
-                items += ProjectItem(id, name, record, count, files, record != null && mode.getBoolean(id, true), builds, previews, caps, targets = targets)
+                items += ProjectItem(id, name, record, count, files, record != null && mode.getBoolean(id, true), builds, previews, caps,
+                    targets = targets, repository = record != null && ProjectGit(app, id).exists)
             }
             for (version in listOfNotNull(current, previous)) {
                 val id = version.project()

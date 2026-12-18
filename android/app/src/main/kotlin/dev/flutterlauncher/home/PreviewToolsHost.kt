@@ -84,7 +84,7 @@ internal fun PreviewToolsMenu(activity: PreviewToolsHost, queries: PreviewQueryS
                 tabs.Summary()
                 actions()
                 PreviewToolButton(R.string.preview_sources) { sources = true }
-                PreviewSessionActions(activity, queries.owner, queries.wallpaperOrigin()) { sessionAction = it }
+                PreviewSessionActions { sessionAction = it }
             }
         } }, confirmButton = { TextButton(onClick = close) { Text(stringResource(if (sources) R.string.ui_back else R.string.ui_done)) } })
     }

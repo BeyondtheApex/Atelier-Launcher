@@ -25,7 +25,8 @@ internal class AgentToolbox(describe: (String) -> Map<String, Any?>, operations:
             val contract = describe(name)
             val wire = name.replace(".", "__")
             val schema = JSONObject(contract["parameters"] as Map<*, *>)
-            if (projectSelection && name != DYNAMIC_TOOL && name !in AgentHostTools.panelTools) schema.getJSONObject("properties").put("targetProject", JSONObject().put("type","string"))
+            if (projectSelection && name != DYNAMIC_TOOL && name !in AgentHostTools.panelTools) schema.getJSONObject("properties").put("targetProject",
+                JSONObject().put("type","string").put("description", "Omit for a single project. Otherwise use the exact authorized project ID, never a name or task label."))
             parameters[wire] = Json.parseToJsonElement(schema.toString()).jsonObject
             tool(object : Tool<JSONObject, JSONObject>(typeToken<JSONObject>(), typeToken<JSONObject>(),
                 ToolDescriptor(wire, contract["description"] as String)) {

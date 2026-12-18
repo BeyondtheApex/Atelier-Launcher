@@ -1,0 +1,34 @@
+<resources>
+    <string name="git_staged_count">已暂存 %1$d 个文件</string>
+    <string name="git_collapse">收起</string>
+    <string name="git_staged">已暂存</string>
+    <string name="git_working">未暂存</string>
+    <string name="git_stage_all">全部暂存</string>
+    <string name="git_unstage_all">取消全部暂存</string>
+    <string name="git_flat">切换到列表</string>
+    <string name="git_tree_view">切换到文件树</string>
+    <string name="git_options">更多操作</string>
+    <string name="git_stash">贮藏改动</string>
+    <string name="git_restore">还原未暂存改动</string>
+    <string name="git_restore_file">还原此文件</string>
+    <string name="git_shelves">贮藏列表</string>
+    <string name="git_apply">应用贮藏</string>
+    <string name="git_drop">删除贮藏</string>
+    <string name="git_stash_note">保存已暂存和未暂存的改动，包括新增文件。确认替换后回到最近一次提交。</string>
+    <string name="git_restore_note">未暂存的改动将被丢弃，未暂存的新增文件将被删除。已暂存的版本会保留。</string>
+    <string name="git_apply_note">恢复贮藏的文件和暂存状态，同时保留这份贮藏。</string>
+    <string name="git_drop_note">将永久删除此贮藏。</string>
+    <string name="git_clean_first">请先提交或贮藏本地改动。</string>
+    <string name="git_stash_conflict">贮藏和当前版本存在冲突。已保留贮藏及当前文件。</string>
+    <string name="git_outgoing">待上传</string>
+    <string name="git_incoming">待接收</string>
+    <string name="git_login">连接身份</string>
+    <string name="git_conflicts">处理冲突</string>
+    <string name="git_resolved">已选择</string>
+    <string name="git_choose">选择要保留的内容</string>
+    <string name="git_merge">检查并合并</string>
+    <string name="git_ours">保留本机</string>
+    <string name="git_theirs">保留远端</string>
+    <string name="git_base">共同版本</string>
+    <string name="git_custom">编辑合并结果</string>
+</resources>

@@ -108,18 +108,21 @@ internal class MotionSensors(context: Context, private val messenger: BinaryMess
         return sensor
     }
 
-    fun subscribe(type: String, hz: Double, legacy: EventChannel.EventSink?): Map<String, Any> {
+    fun subscribe(type: String, hz: Double, legacy: EventChannel.EventSink?,
+                  existing: SensorSubscription? = null): Map<String, Any> {
         val normalHandles = owners.size - (if (legacyHandle == null) 0 else 1)
         if (legacy == null && normalHandles >= 32) throw HostError("resource_limit", "此引擎最多同时打开 32 个传感器订阅")
         val sensor = resolve(type)
         val period = period(sensor, hz)
         val feed = feeds.getOrPut(sensor.type) { Feed(sensor) }
-        val id = UUID.randomUUID().toString()
-        val sub = SensorSubscription(id, period, messenger, legacy)
+        val id = existing?.handle ?: UUID.randomUUID().toString()
+        val sub = existing ?: SensorSubscription(id, period, messenger, legacy)
+        sub.changePeriod(period)
         owners[id] = feed
         feed.clients[id] = sub
         if (!feed.configure()) {
-            unsubscribe(id)
+            detach(id)
+            if (existing == null) sub.close()
             throw HostError("sensor_unavailable", "系统未能注册 $type")
         }
         feed.lastValues?.let { sub.sample(feed.lastTimestamp, feed.lastAccuracy, it, true) }
@@ -135,12 +138,15 @@ internal class MotionSensors(context: Context, private val messenger: BinaryMess
         return sub.read(after, limit.toInt())
     }
 
-    fun unsubscribe(id: String) {
-        val feed = owners.remove(id) ?: return
-        feed.clients.remove(id)?.close()
+    fun unsubscribe(id: String) { detach(id)?.close() }
+
+    fun detach(id: String): SensorSubscription? {
+        val feed = owners.remove(id) ?: return null
+        val sub = feed.clients.remove(id)
         feed.configure()
         if (feed.clients.isEmpty()) feeds.remove(feed.sensor.type)
         if (feeds.isEmpty()) unbind()
+        return sub
     }
 
     fun setResumed(value: Boolean) {

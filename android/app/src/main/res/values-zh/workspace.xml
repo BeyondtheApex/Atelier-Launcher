@@ -23,7 +23,7 @@
     <string name="workspace_source">项目文件</string>
     <string name="workspace_builds">构建产物</string>
     <string name="workspace_other">其他数据</string>
-    <string name="workspace_source_note">工作区源码与项目资源</string>
+    <string name="workspace_source_note">项目源码、资源、图片和录制视频</string>
     <string name="workspace_builds_note">构建记录与输出</string>
     <string name="workspace_libraries_note">安装包与运行库</string>
     <string name="workspace_cache_note">编译缓存与临时文件</string>
@@ -222,7 +222,6 @@
     <string name="studio_export_records">导出全部记录</string>
     <string name="studio_diagnostic_details">诊断详情</string>
     <string name="studio_undeclared_operation">项目未声明 %1$s</string>
-    <string name="studio_edit_preview_profile">编辑预览配置</string>
     <string name="studio_preview_end_note">结束此会话并丢弃尚未采用的草稿设置？</string>
     <string name="studio_disk_sample">实际占用 %1$s · 采样时间 %2$s</string>
 
@@ -238,8 +237,8 @@
     <string name="resource_exact_bytes">%1$d B</string>
     <string name="icon_database_detail">数据库内容 · 自定义图标</string>
     <string name="database_files_note">数据库文件、日志及共享内存文件</string>
-    <string name="resource_home_file_size">主应用文件 · 逻辑大小 %1$s</string>
-    <string name="resource_scan_basis">主应用已分配 %1$d B · 文件内容 %2$d B。同一设备上的同一 inode 只统计一次，运行器存储另列。</string>
+    <string name="resource_home_file_size">主应用与工作区 · 文件大小 %1$s</string>
+    <string name="resource_scan_basis">主应用与运行器工作区共分配 %1$d B，文件内容 %2$d B。硬链接只计一次。下方运行器项目已计入总量，其他运行器目录另列。</string>
     <string name="resource_exact_sizes">文件内容 %1$d B · 已分配 %2$d B · 条目 %3$d</string>
     <string name="debug_local_address">本机 IPv4 地址</string>
     <string name="debug_this_device">本机回环</string>
@@ -281,4 +280,5 @@
     <string name="workspace_previous">历史版本</string>
     <string name="workspace_exit">再按一次返回桌面</string>
     <string name="workspace_hold_exit">长按返回桌面</string>
+    <string name="render_incomplete">工作区采样不可用，当前仅显示主应用存储。</string>
 </resources>

@@ -111,6 +111,12 @@ internal class RunnerDartRun private constructor(private val context: Context, p
         return render.capture()
     }
 
+    override fun frame(request: String): ParcelFileDescriptor {
+        authenticate()
+        check(synchronized(this) { phase == "running" } && render != null) { "not_running" }
+        return render.frame(request)
+    }
+
     override fun reload(source: String?): String {
         authenticate()
         check(synchronized(this) { phase == "running" } && render != null) { "not_running" }

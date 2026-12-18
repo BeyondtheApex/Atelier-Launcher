@@ -52,13 +52,23 @@ internal class RenderExperiment(private val context: Context, private val id: St
         val bootstrap = scratch.resolve("experiment_main.dart")
         val entryUri = Uri.fromFile(main.toFile()).toString().replace("$", "%24").replace("'", "%27")
         val project = scratch.resolve("project")
+        val bridge = if (Files.isRegularFile(root.resolve("packages/launcher_sdk/lib/src/launcher_automation.dart"))) {
+            "package:launcher_sdk/src/launcher_automation.dart"
+        } else {
+            context.assets.open("launcher_automation.dart").use { Files.copy(it, scratch.resolve("launcher_automation.dart")) }
+            "launcher_automation.dart"
+        }
         Files.write(bootstrap, """
+            import '$bridge';
+            import 'package:flutter/widgets.dart';
             import 'dart:async';
             import 'dart:io';
             import '$entryUri' as program;
             Future<void> main(List<String> arguments) async {
               Directory.current = '$project';
               await runZoned(() async {
+                WidgetsFlutterBinding.ensureInitialized();
+                LauncherAutomation().install();
                 final Function entry = program.main;
                 final result = Function.apply(entry, entry is Function(List<String>) ? [arguments] : []);
                 if (result is Future) await result;
@@ -102,6 +112,7 @@ internal class RenderExperiment(private val context: Context, private val id: St
     fun pssKb() = runCatching { connection.getNow(null).pssKb() }.getOrDefault(-1L)
 
     fun capture(): ParcelFileDescriptor = connection.getNow(null).capture()
+    fun frame(request: String): ParcelFileDescriptor = synchronized(compileLock) { connection.getNow(null).frame(request) }
 
     fun reload(bytes: ByteArray): String = synchronized(compileLock) {
         check(!ended.isDone)

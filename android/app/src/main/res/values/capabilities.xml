@@ -1,5 +1,6 @@
 <resources>
     <string-array name="capability_descriptions">
+        <item>"dart.media\tSave rendered PNGs and fixed-step video."</item>
         <item>"dart.capture\tCapture a frame from this rendering experiment."</item>
         <item>"dart.reload\tHot reload this rendering experiment."</item>
         <item>"dart.list\tList my background Dart processes and available capacity."</item>

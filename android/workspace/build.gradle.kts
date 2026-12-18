@@ -16,4 +16,5 @@ kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget
 dependencies {
     implementation("org.yaml:snakeyaml:2.4")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517")
 }

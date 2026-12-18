@@ -62,6 +62,13 @@ internal class ResourceSnapshot {
             for (project in ShellProjects(context).list()) owners[project.id()] = project.name()
             profiles(context)
             sessions(context)
+            // Local exports are outside the runner workspace. Scan first for inode deduplication.
+            for (base in listOfNotNull(context.getExternalFilesDir(null), context.filesDir)) {
+                for (id in listOf(ProfileStore.BUILTIN, "scratch")) {
+                    val dir = base.resolve("$id/renders")
+                    if (dir.isDirectory) scan(dir, "local/projects/$id")
+                }
+            }
             val source = context.applicationInfo
             val apk = File(source.sourceDir)
             referenceApkBytes = java.util.zip.ZipFile(apk).use { it.getEntry("assets/project-reference.pack")?.compressedSize ?: 0L }
@@ -103,6 +110,25 @@ internal class ResourceSnapshot {
                 if (matches) R.string.studio_revision_match else R.string.studio_revision_changed
             } catch (_: Exception) { R.string.resource_revision_unavailable }
         }
+    }
+
+    fun includeWorkspace(sample: dev.flutterlauncher.contract.RunnerResources?): Boolean {
+        val groups = sample?.workspaceUsage ?: return false
+        if (sample.workspaceDiskBytes < 0 || groups.sumOf { it.allocated } != sample.workspaceDiskBytes) return false
+        for (row in groups) {
+            val id = row.project.ifEmpty { "shared" }
+            val key = "runner/projects/$id"
+            val bucket = disk.getOrPut(key) { Disk(key) }
+            bucket.allocated += row.allocated
+            bucket.logical += row.logical
+            bucket.entries += row.entries
+            bucket.lastWrite = maxOf(bucket.lastWrite, row.lastWrite)
+            allocated += row.allocated
+            logical += row.logical
+            if (id in owners) projectBytes.merge(id, row.allocated, Long::plus)
+        }
+        finished = System.currentTimeMillis()
+        return true
     }
 
     private fun profiles(context: Context) {
@@ -155,8 +181,9 @@ internal class ResourceSnapshot {
                 }
                 db.rawQuery("SELECT project,session,data FROM events JOIN sessions ON sessions.id=events.session WHERE kind IN ('user','tool_result')", null).use { rows ->
                     while (rows.moveToNext()) {
-                        val image = JSONObject(rows.getString(2)).optString("image")
-                        if (image.isNotEmpty()) attachments.merge("${rows.getString(0)}/$image", rows.getString(1)) { a, b -> if (a == b) a else "shared" }
+                        for (photo in AgentAttachments.read(JSONObject(rows.getString(2)))) {
+                            attachments.merge("${rows.getString(0)}/${photo.id}", rows.getString(1)) { a, b -> if (a == b) a else "shared" }
+                        }
                     }
                 }
             }

@@ -1,0 +1,13 @@
+<resources>
+    <string name="render_gallery">Renders and recordings</string>
+    <string name="render_hint">View images and videos or save to gallery</string>
+    <string name="render_empty">Images and videos saved by this project will appear here.</string>
+    <string name="render_failed">Unable to load. Tap refresh to try again.</string>
+    <string name="render_save">Save to device</string>
+    <string name="render_saved">Saved to gallery</string>
+    <string name="render_document">Saved to device</string>
+    <string name="render_saving">Saving…</string>
+    <string name="render_error">Unable to save file</string>
+    <string name="render_invalid">Preview unavailable</string>
+    <string name="render_close">Close</string>
+</resources>

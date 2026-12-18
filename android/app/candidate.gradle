@@ -119,7 +119,7 @@ tasks.register('verifyLauncherApk') {
             def apk = appApks[abi]
             new ZipFile(apk).withCloseable { zip ->
                 def required = ['libapp.so', 'libflutter.so',
-                                'liblauncher_database.so', 'liblauncher_layer.so']
+                                'liblauncher_database.so', 'liblauncher_git.so', 'liblauncher_layer.so']
                 def compilerLibraries = inputs.collectMany { it.files.values().toList() } + ['libqemu_x64host.so', 'libflutter_preview.so']
                 compilerLibraries.each {
                     if (zip.getEntry("lib/${abi}/${it}")) throw new GradleException("Compiler library in Home APK: ${it}")

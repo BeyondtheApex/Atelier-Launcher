@@ -21,7 +21,6 @@ internal class RunnerSensors(private val messenger: BinaryMessenger, queries: IP
     private val channels = mutableMapOf<String, EventChannel>()
     private val legacy = EventChannel(messenger, "dev.flutterlauncher/sensors.accelerometer")
     private var legacyStream: Stream? = null
-    private var generation = -1L
     @Volatile var accelerometerListening = false
         private set
 
@@ -103,11 +102,6 @@ internal class RunnerSensors(private val messenger: BinaryMessenger, queries: IP
         if (operation in setOf("sensors.subscribe", "sensors.unsubscribe")) {
             val task = FutureTask {
                 if (operation == "sensors.subscribe") {
-                    val current = reply.getLong("generation")
-                    if (generation != current) {
-                        channels.keys.toList().forEach(::remove)
-                        generation = current
-                    }
                     val id = (value as Map<*, *>)["handle"] as String
                     val channel = EventChannel(messenger, "dev.flutterlauncher/sensors/$id")
                     channels[id] = channel

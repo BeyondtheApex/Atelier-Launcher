@@ -50,7 +50,9 @@ internal class WallpaperRenderer(private val context: Context) {
     }
 
     @Throws(IOException::class)
-    fun render(layout: WallpaperLayout, size: Point): Bitmap {
+    fun render(layout: WallpaperLayout, size: Point): Bitmap = render(layout, size, null)
+
+    fun render(layout: WallpaperLayout, size: Point, source: File?): Bitmap {
         if (layout.mode() == "system") throw HostError("system_mode", "请选择本地图或独立渐变")
         val bitmap = Bitmap.createBitmap(size.x, size.y, Bitmap.Config.ARGB_8888)
         try {
@@ -61,7 +63,7 @@ internal class WallpaperRenderer(private val context: Context) {
                 paint.shader = LinearGradient(0f, 0f, size.x.toFloat(), size.y.toFloat(), colors, null, Shader.TileMode.CLAMP)
                 canvas.drawRect(0f, 0f, size.x.toFloat(), size.y.toFloat(), paint)
             } else {
-                val file = assets.resolve(layout.asset()) ?: throw IOException("壁纸原图缺失")
+                val file = source ?: assets.resolve(layout.asset()) ?: throw IOException("壁纸原图缺失")
                 drawPhoto(canvas, paint, file, size, layout)
                 canvas.drawColor(Color.argb((255 * layout.shade()).roundToInt(), 0, 0, 0))
             }

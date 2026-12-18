@@ -17,6 +17,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
+internal class IncompleteResponse(val reason: String?) : RuntimeException()
+
 internal fun launcherOpenAIClient(
     key: String, settings: OpenAIClientSettings, factory: KoogHttpClient.Factory,
     responses: Boolean, schemas: OpenAICompatibleToolDescriptorSchemaGenerator,
@@ -66,6 +68,7 @@ private class ResponsesTransport(
         if (path != responsesPath)
             return transport.post(path, requestBody, requestBodyType, responseType, parameters, headers)
         val response = transport.post(path, requestBody, requestBodyType, JsonObject::class, parameters, headers)
+        if (response["status"]?.jsonPrimitive?.content == "incomplete") incomplete(response)
         return json.decodeFromJsonElement(responseType.serializer(), usage(response))
     }
 
@@ -78,11 +81,17 @@ private class ResponsesTransport(
         { raw -> adapt(raw)?.let(decodeStreamingResponse)?.let(processStreamingChunk) }, parameters, headers
     )
 
+    private fun incomplete(response: JsonObject?): Nothing {
+        val details = response?.get("incomplete_details") as? JsonObject
+        throw IncompleteResponse((details?.get("reason") as? JsonPrimitive)?.content)
+    }
+
     private fun adapt(raw: String): String? {
         if (raw == "[DONE]") return null // Koog still requires a response.completed event.
         val event = Json.parseToJsonElement(raw).jsonObject
         return when (event["type"]?.jsonPrimitive?.content) {
             // Koog emits no frames for these. An in-progress content part can also be reasoning_text.
+            "response.incomplete" -> incomplete(event["response"] as? JsonObject)
             "response.completed" -> {
                 val response = event["response"] as? JsonObject ?: return raw
                 val normalized = usage(response)

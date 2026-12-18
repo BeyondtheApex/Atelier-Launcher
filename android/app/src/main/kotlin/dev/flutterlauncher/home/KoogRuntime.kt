@@ -45,6 +45,7 @@ internal class KoogRuntime(private val context: Context) {
     }
     interface AgentSink : Sink {
         fun step(kind: String, detail: String)
+        fun retry(attempt: Int, failure: JSONObject)
         fun toolStart(id: String, name: String, path: String?, target: String?)
         fun availableTools(): List<String>
         fun projectGrants(): String?
@@ -68,13 +69,12 @@ internal class KoogRuntime(private val context: Context) {
             val descriptors = tools.registry.tools.map { it.descriptor }.filter { it.name.replace("__",".") in allowed }
             return tokens.toolTokens(descriptors, tools.schemas) + grantTokens(tokens, if (descriptors.isEmpty()) null else sink.projectGrants())
         }
-        val imageId = store.image(session, turn)
-        val attachment = imageId.takeIf { it.isNotEmpty() }?.let {
+        val attachments = store.images(session, turn).map {
             if (!profile.images) throw HostError("attachment_denied", context.getString(R.string.agent_vision))
             image(AgentImages.dataUrl(context, project, it))
         }
         val baseSize = tokens.estimatedTokens(prompt("current") {
-            system(system); user { text(input); attachment?.let { image(it) } }
+            system(system); user { text(input); attachments.forEach { image(it) } }
         }, overhead())
         if (baseSize > budget.inputLimit()) {
             sink.contextBudget(budget.contextLength, budget.maxOutputTokens, baseSize)
@@ -109,17 +109,20 @@ internal class KoogRuntime(private val context: Context) {
             val messages = store.conversation(session, turn, recentStart, system)
             for (i in 0 until messages.length()) {
                 val msg = messages.getJSONObject(i)
-                val id = msg.optString("image")
-                if (id.isNotEmpty() && profile.images) {
-                    val url = AgentImages.dataUrl(context, project, id)
-                    msg.put("content", JSONArray().put(JSONObject().put("type", "text").put("text", msg.getString("content")))
-                        .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", url))))
+                val ids = msg.optJSONArray("imageIds") ?: continue
+                if (ids.length() > 0 && profile.images) {
+                    val parts = JSONArray().put(JSONObject().put("type", "text").put("text", msg.getString("content")))
+                    for (id in AgentStore.strings(ids)) {
+                        val url = AgentImages.dataUrl(context, project, id)
+                        parts.put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", url)))
+                    }
+                    msg.put("content", parts)
                 }
             }
             val history = conversation(messages, tokens.excerpt(memory.prior, summarySpace))
             val agent = AIAgent(promptExecutor = executor, agentConfig = AIAgentConfig(
                 prompt = history, model = model, maxAgentIterations = 144), toolRegistry = tools.registry,
-                strategy = launcherWorkflow(attachment) { tokens.needsCompression(budget, it, overhead()) }) {
+                strategy = launcherWorkflow(attachments) { tokens.needsCompression(budget, it, overhead()) }) {
                 install(Persistence) { storage = checkpoints }
                 handleEvents {
                     onToolCallStarting {
@@ -159,19 +162,22 @@ internal class KoogRuntime(private val context: Context) {
             if (profile.images) add(LLMCapability.Vision.Image)
         }, contextLength = profile.budget.contextLength.toLong(), maxOutputTokens = profile.budget.maxOutputTokens.toLong())
         var attempt = 0
+        var previousFailure = JSONObject()
+        var requestStarted = 0L
         var lastFrame: String? = null
         var httpStatus: Int? = null
         var completedStream = false
         var wireUsage: Map<String, Long>? = null
         val observeAttempts = createClientPlugin("LauncherModelAttempts") {
             onRequest { _, _ ->
+                requestStarted = android.os.SystemClock.elapsedRealtime()
                 wireUsage = null
                 lastFrame = null
                 httpStatus = null
                 completedStream = false
                 sink.request(profile)
                 if (++attempt == 1) (sink as? AgentSink)?.step("model_start", model.id)
-                else (sink as? AgentSink)?.step("retry", attempt.toString())
+                else (sink as? AgentSink)?.retry(attempt, previousFailure)
             }
             onResponse { response -> httpStatus = response.status.value }
         }
@@ -185,9 +191,12 @@ internal class KoogRuntime(private val context: Context) {
                 chatCompletionsPath = uri.rawPath.trimStart('/'), responsesAPIPath = uri.rawPath.trimStart('/'))
             val client = launcherOpenAIClient(ModelVault.decrypt(context, profile.id, profile.endpoint, profile.secret),
                 settings, KtorKoogHttpClient.Factory(base), responses, schemas) { wireUsage = it }
-            val executor = object : MultiLLMPromptExecutor(RetryingLLMClient(client, RetryConfig.PRODUCTION)) {
+            // Retry an agent response through its final frame. Raw Dart streams retain the SDK policy.
+            val llm = if (sink is AgentSink) client else RetryingLLMClient(client, RetryConfig.PRODUCTION)
+            val executor = object : MultiLLMPromptExecutor(llm) {
                 override suspend fun execute(prompt: Prompt, model: ResolvedModel, tools: List<ToolDescriptor>): Message.Assistant {
                     attempt = 0
+                    previousFailure = JSONObject()
                     val budget = profile.budget
                     val outputLimit = if (summarizing) budget.summaryLimit() else budget.maxOutputTokens
                     val inputLimit = (budget.contextLength - outputLimit).toLong()
@@ -196,7 +205,13 @@ internal class KoogRuntime(private val context: Context) {
                     val offered = tools.filter { permissions == null || it.name.replace("__",".") in permissions }
                     val schemaSize = tokens.toolTokens(offered, schemas)
                     val grants = if (offered.isEmpty()) null else agentSink?.projectGrants()
-                    val bounded = if (summarizing) tokens.fitToolSummary(prompt, inputLimit - schemaSize - grantTokens(tokens, grants)) else prompt
+                    val bounded = if (summarizing) {
+                        val instruction = prompt("summary-limit") {
+                            system("Write a compact handoff in at most 200 words. Preserve the original goal, exact file and preview revisions, completed operations and pending steps. Omit source listings and repeated failures.")
+                        }
+                        tokens.fitToolSummary(prompt.withMessages { it + instruction.messages },
+                            inputLimit - schemaSize - grantTokens(tokens, grants))
+                    } else prompt
                     val scoped = if (grants == null) bounded else bounded.withMessages { messages ->
                         messages + grantPrompt(grants).messages
                     }
@@ -204,7 +219,7 @@ internal class KoogRuntime(private val context: Context) {
                         OpenAIResponsesParams(store = false, maxTokens = outputLimit).default(bounded.params)
                         else bounded.params.copy(maxTokens = outputLimit))
                     // Chat Completions carries images as user content alongside the text-only tool result.
-                    val input = if (responses) request else request.withMessages { messages -> messages.map { message ->
+                    val prepared = if (responses) request.withSummaryContext() else request.withMessages { messages -> messages.map { message ->
                         if (message !is Message.User) message else message.copy(parts = buildList {
                             for (part in message.parts) {
                                 if (part is MessagePart.Tool.Result) {
@@ -214,10 +229,11 @@ internal class KoogRuntime(private val context: Context) {
                             }
                         })
                     } }
+                    var input = prepared
                     val estimated = tokens.estimatedTokens(input, schemaSize)
                     agentSink?.contextBudget(budget.contextLength, outputLimit, estimated)
                     if (estimated > inputLimit) throw HostError("context_limit", context.getString(R.string.model_input_limit))
-                    val answer = if (stream) {
+                    suspend fun requestOnce(): Message.Assistant = if (stream) {
                         val completed = mutableListOf<StreamFrame>()
                         super.executeStreaming(input, model, offered).requireEndFrame().collect { frame ->
                             lastFrame = when(frame) {
@@ -239,6 +255,32 @@ internal class KoogRuntime(private val context: Context) {
                             .forEach { (sink as? AgentSink)?.step("reasoning_summary", it.joinToString("\n").take(12000)) }
                         if (!summarizing) answer.parts.filterIsInstance<MessagePart.Text>().forEach { sink.text(it.text) }
                     }
+                    val answer = if (agentSink == null) requestOnce() else retryModelRequest {
+                        try {
+                            requestOnce()
+                        } catch (failure: Exception) {
+                            val cause = modelFailure(failure, httpStatus, lastFrame, completedStream)
+                            // Keep only diagnostics produced here. Host error bodies can include user data.
+                            val details = cause.details as? Map<*, *>
+                            if (details?.containsKey("exceptionType") != true) throw cause
+                            val diagnostic = details + mapOf(
+                                "phase" to if (summarizing) "compression" else "agent",
+                                "estimatedInput" to estimated, "window" to budget.contextLength,
+                                "maxOutputTokens" to outputLimit, "attempt" to attempt,
+                                "durationMs" to android.os.SystemClock.elapsedRealtime() - requestStarted
+                            )
+                            previousFailure = JSONObject(diagnostic).put("error", cause.code)
+                            val error = HostError(cause.code, cause.message, diagnostic)
+                            if (error.code == "output_limit" && input === prepared) {
+                                val brief = prompt("shorter-reply") {
+                                    system("The previous response exceeded the output limit. Keep the answer under 100 words or issue a single small, complete tool call. Split large edits across requests.")
+                                }
+                                val shorter = prepared.withMessages { it + brief.messages }
+                                if (tokens.estimatedTokens(shorter, schemaSize) <= inputLimit) input = shorter
+                            }
+                            throw error
+                        }
+                    }
                     val meta = answer.metaInfo
                     val inputCount = wireUsage?.get("prompt_tokens") ?: meta.inputTokensCount?.toLong()?.takeIf { it >= 0 }
                     val outputCount = wireUsage?.get("completion_tokens") ?: meta.outputTokensCount?.toLong()?.takeIf { it >= 0 }
@@ -256,28 +298,36 @@ internal class KoogRuntime(private val context: Context) {
             }
             try { block(executor, model) } finally { executor.close() }
         } catch (failure: Exception) {
-            val causes = generateSequence<Throwable>(failure) { it.cause }.take(16).toList()
-            causes.filterIsInstance<HostError>().firstOrNull()?.let { throw it }
-            val http = causes.filterIsInstance<ai.koog.http.client.KoogHttpClientException>().firstOrNull { it.statusCode != null }
-            val status = http?.statusCode ?: httpStatus
-            val code = when {
-                status in listOf(400, 413, 422) && runCatching {
-                    JSONObject(http?.errorBody.orEmpty()).optJSONObject("error")?.optString("code")
-                }.getOrNull() == "context_length_exceeded" -> "provider_context_limit"
-                status != null && status !in 200..299 -> "http_$status"
-                causes.any { it is ai.koog.agents.core.agent.exception.AIAgentMaxNumberOfIterationsReachedException } -> "iteration_limit"
-                causes.any { it is java.net.SocketTimeoutException || it is io.ktor.client.plugins.HttpRequestTimeoutException } -> "timeout"
-                causes.any { it is ai.koog.prompt.streaming.IncompleteStreamException } -> "stream_interrupted"
-                causes.any { it is kotlinx.serialization.SerializationException } -> "decode_error"
-                causes.any { it is java.io.IOException } -> "network_error"
-                status != null -> "invalid_response"
-                else -> "protocol_error"
-            }
-            // Persist classifications only. Provider bodies and exception messages may contain credentials.
-            throw HostError(code, "模型请求失败（$code）", mapOf(
-                "httpStatus" to status, "exceptionType" to causes.last().javaClass.name,
-                "lastFrame" to lastFrame, "streamCompleted" to completedStream))
+            throw modelFailure(failure, httpStatus, lastFrame, completedStream)
         } finally { base.close() }
+    }
+
+    private fun modelFailure(failure: Exception, httpStatus: Int?, lastFrame: String?, completedStream: Boolean): HostError {
+        val causes = generateSequence<Throwable>(failure) { it.cause }.take(16).toList()
+        causes.filterIsInstance<HostError>().firstOrNull()?.let { return it }
+        val http = causes.filterIsInstance<ai.koog.http.client.KoogHttpClientException>().firstOrNull { it.statusCode != null }
+        val status = http?.statusCode ?: httpStatus
+        val incomplete = causes.filterIsInstance<IncompleteResponse>().firstOrNull()
+        val code = when {
+            status in listOf(400, 413, 422) && runCatching {
+                JSONObject(http?.errorBody.orEmpty()).optJSONObject("error")?.optString("code")
+            }.getOrNull() == "context_length_exceeded" -> "provider_context_limit"
+            status != null && status !in 200..299 -> "http_$status"
+            causes.any { it is ai.koog.agents.core.agent.exception.AIAgentMaxNumberOfIterationsReachedException } -> "iteration_limit"
+            causes.any { it is java.net.SocketTimeoutException || it is io.ktor.client.plugins.HttpRequestTimeoutException } -> "timeout"
+            incomplete?.reason == "max_output_tokens" -> "output_limit"
+            incomplete?.reason == "content_filter" -> "content_filter"
+            incomplete != null || causes.any { it is ai.koog.prompt.streaming.IncompleteStreamException } -> "stream_interrupted"
+            causes.any { it is kotlinx.serialization.SerializationException } -> "decode_error"
+            causes.any { it is java.io.IOException } -> "network_error"
+            status != null -> "invalid_response"
+            else -> "protocol_error"
+        }
+        // Persist classifications only. Provider bodies and exception messages may contain credentials.
+        return HostError(code, "模型请求失败（$code）", mapOf(
+            "httpStatus" to status, "exceptionType" to causes.last().javaClass.name,
+            "lastFrame" to lastFrame, "streamCompleted" to completedStream,
+            "failureStage" to modelFailureStage(causes, status, lastFrame)))
     }
 
     private fun grantPrompt(grants: String) = prompt("grants") {

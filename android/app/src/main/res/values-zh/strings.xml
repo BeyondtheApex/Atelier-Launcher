@@ -139,7 +139,7 @@
     <string name="ui_project_data_version_changed_reopen_the_preview">"项目数据版本已改变，请重新打开预览"</string>
     <string name="ui_compiled_starting_flutter_preview">"编译完成，启动 Flutter 预览"</string>
     <string name="ui_debug_connection">"调试连接"</string>
-    <string name="ui_replace_and_reload">"替换并重载"</string>
+    <string name="ui_replace_and_reload">"替换文件并重载"</string>
     <string name="ui_waiting_for_first_frame">"预览首帧尚未就绪"</string>
     <string name="ui_preview_debug_connection">"预览调试连接"</string>
     <string name="ui_choose_a_project_file_to_update">"选择要更新的项目文件"</string>
@@ -383,6 +383,7 @@
     <string name="wallpaper_hide_flutter_preview">隐藏 Flutter 画面</string>
     <string name="wallpaper_frame_unavailable">当前项目没有可预览的 Flutter 画面。</string>
     <string name="preview_source_root">项目</string>
+    <string name="preview_read_only">%1$s（只读）</string>
     <string name="preview_source_empty">没有可更新的文件</string>
     <string name="packages_activity_name">"本地包"</string>
     <string name="backup_activity_name">"备份与恢复"</string>

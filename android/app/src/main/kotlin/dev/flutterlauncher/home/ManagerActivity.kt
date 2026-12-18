@@ -59,7 +59,13 @@ class ManagerActivity : ComponentActivity() {
         if (selected == null) {
             shell.subtitle(R.string.workspace_intro)
             shell.action(R.drawable.studio_computer, R.string.launcher_link_title, false) { go(LauncherLinkActivity::class.java) }
-            shell.action(R.drawable.studio_plus, R.string.workspace_new, true) { naming = true }
+            shell.action(R.drawable.studio_plus, R.string.workspace_new, true) {
+                choose(R.string.workspace_new, listOf(
+                    action(R.string.ui_new_blank_project) { naming = true },
+                    action(R.string.git_clone) { go(GitActivity::class.java) },
+                    action(R.string.workspace_import) { pickArchive(null) }
+                ))
+            }
         }
         ManagerWindow.installShell(this, shell)
         if (selected == null) lifecycleScope.launch {
@@ -190,7 +196,8 @@ class ManagerActivity : ComponentActivity() {
                         val detail = if (entry.published != null) stringResource(R.string.formal_saved_build, entry.published.build().take(8))
                             else if (entry.source == null) stringResource(R.string.studio_builtin_summary, entry.profiles)
                             else stringResource(R.string.studio_project_summary, entry.files, entry.profiles)
-                        WorkspaceRow(R.drawable.studio_layers, name, detail, { go(ManagerActivity::class.java, entry.id) },
+                        val origin = if (entry.source == null) "" else stringResource(if (entry.repository) R.string.git_repo else R.string.git_local) + " · "
+                        WorkspaceRow(if (entry.repository) R.drawable.studio_git else R.drawable.studio_layers, name, origin + detail, { go(ManagerActivity::class.java, entry.id) },
                             if (data.current.project() == entry.id) stringResource(R.string.workspace_active) else if (entry.jit) "JIT" else "AOT")
                     }
                     data.damaged.forEach { id -> WorkspaceRow(R.drawable.studio_clock, stringResource(R.string.ui_repair_project) + id.take(8), "", {
@@ -228,40 +235,44 @@ class ManagerActivity : ComponentActivity() {
             WorkspaceDialog(onDismissRequest = { naming = false }, title = { Text(stringResource(if (item == null) R.string.ui_new_blank_project else R.string.ui_copy_source_and_dependencies)) },
                 text = { OutlinedTextField(name, { if (it.length <= 128) name = it }, singleLine = true, label = { Text(stringResource(R.string.ui_project_name)) }) },
                 confirmButton = { Button(enabled = name.isNotBlank() && !model.busy, onClick = { naming = false; model.create(selected, item?.id, name) }) { Text(stringResource(R.string.ui_save)) } },
-                leadingButton = if (selected != null) null else ({
-                    OutlinedButton(enabled = !model.busy, onClick = { naming = false; pickArchive(null) }) {
-                        Glyph(R.drawable.studio_download)
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.workspace_import))
-                    }
-                }),
                 dismissButton = { Close { naming = false } })
         }
     }
 
     @Composable private fun Details(item: ProjectItem, data: ProjectLibrary) {
-        if (item.source != null) WorkspaceSection(R.string.workspace_run_build) {
-            item.previews.forEach { preview ->
-                val own = preview.task.taskInfo?.id == taskId
-                val role = preview.task.taskInfo?.baseIntent?.getStringExtra(PreviewLayers.ROLE) ?: OutputTargets.HOME
-                WorkspaceRow(R.drawable.studio_play, stringResource(role.layerTitle()) + " · " + preview.slot.trimEnd('2').uppercase(), stringResource(if (own) R.string.own_preview else preview.status), {
-                    if (PreviewTask.pid(this@ManagerActivity, preview.slot) != 0) preview.task.moveToFront()
-                    else if (preview.jit) start(item, null, false) else selectBuild(item, false)
-                }, enabled = !own)
+        if (item.source != null) WorkspaceSection(R.string.git_title) {
+            Entry(R.drawable.studio_git, if (item.repository) R.string.git_manage else R.string.git_init,
+                stringResource(if (item.repository) R.string.git_hint else R.string.git_init_hint)) {
+                go(GitActivity::class.java, item.id) { it.putExtra("name", item.name) }
             }
-            Entry(R.drawable.studio_sliders, R.string.ui_preview_mode, if (item.jit) "JIT" else "AOT") { chooseMode(item, false) }
-            val paperBuilds = item.builds.filter { OutputTargets.build(it.receipt.parent).has(OutputTargets.PAPER) }
-            if (item.targets.containsAll(listOf(OutputTargets.HOME, OutputTargets.PAPER)) || paperBuilds.isNotEmpty()) {
-                Entry(R.drawable.studio_play, R.string.paper_preview, stringResource(R.string.tab_wallpaper)) {
-                    val choices = buildList<Pair<String, () -> Unit>> {
-                        if (OutputTargets.PAPER in item.targets) add("JIT" to { start(item, null, false, OutputTargets.PAPER) })
-                        paperBuilds.forEach { b -> add("AOT · " + b.id().take(8) to { start(item, b, false, OutputTargets.PAPER) }) }
+        }
+        WorkspaceSection(R.string.workspace_run_build) {
+            if (item.source != null) {
+                item.previews.forEach { preview ->
+                    val own = preview.task.taskInfo?.id == taskId
+                    val role = preview.task.taskInfo?.baseIntent?.getStringExtra(PreviewLayers.ROLE) ?: OutputTargets.HOME
+                    WorkspaceRow(R.drawable.studio_play, stringResource(role.layerTitle()) + " · " + preview.slot.trimEnd('2').uppercase(), stringResource(if (own) R.string.own_preview else preview.status), {
+                        if (PreviewTask.pid(this@ManagerActivity, preview.slot) != 0) preview.task.moveToFront()
+                        else if (preview.jit) start(item, null, false) else selectBuild(item, false)
+                    }, enabled = !own)
+                }
+                Entry(R.drawable.studio_sliders, R.string.ui_preview_mode, if (item.jit) "JIT" else "AOT") { chooseMode(item, false) }
+                val paperBuilds = item.builds.filter { OutputTargets.build(it.receipt.parent).has(OutputTargets.PAPER) }
+                if (item.targets.containsAll(listOf(OutputTargets.HOME, OutputTargets.PAPER)) || paperBuilds.isNotEmpty()) {
+                    Entry(R.drawable.studio_play, R.string.paper_preview, stringResource(R.string.tab_wallpaper)) {
+                        val choices = buildList<Pair<String, () -> Unit>> {
+                            if (OutputTargets.PAPER in item.targets) add("JIT" to { start(item, null, false, OutputTargets.PAPER) })
+                            paperBuilds.forEach { b -> add("AOT · " + b.id().take(8) to { start(item, b, false, OutputTargets.PAPER) }) }
+                        }
+                        if (choices.size == 1) choices.single().second() else choose(R.string.paper_preview, choices)
                     }
-                    if (choices.size == 1) choices.single().second() else choose(R.string.paper_preview, choices)
+                }
+                Entry(R.drawable.studio_terminal, R.string.ui_build_and_debug, stringResource(R.string.studio_build_total, data.history.size)) {
+                    go(ManagerActivity::class.java) { it.putExtra("builds", true) }
                 }
             }
-            Entry(R.drawable.studio_terminal, R.string.ui_build_and_debug, stringResource(R.string.studio_build_total, data.history.size)) {
-                go(ManagerActivity::class.java) { it.putExtra("builds", true) }
+            Entry(R.drawable.studio_gallery, R.string.render_gallery, stringResource(R.string.render_hint)) {
+                go(RenderGalleryActivity::class.java, item.id) { it.putExtra("name", item.name) }
             }
         }
         WorkspaceSection(R.string.workspace_desktop_config) {

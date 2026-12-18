@@ -3,6 +3,8 @@ package dev.flutterlauncher.contract;
 import dev.flutterlauncher.contract.RunnerProcess;
 import dev.flutterlauncher.contract.RunnerDartUsage;
 
+import dev.flutterlauncher.contract.WorkspaceUsage;
+
 parcelable RunnerResources {
     RunnerProcess[] processes;
     long candidateDiskBytes;
@@ -22,4 +24,5 @@ parcelable RunnerResources {
     long cacheDiskBytes;
     long cleanableSourceBytes;
     long removedSourceBytes;
+    WorkspaceUsage[] workspaceUsage;
 }

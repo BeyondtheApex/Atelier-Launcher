@@ -252,7 +252,7 @@ internal object LauncherLink {
                     val permission = grant(project)
                     val value = execute(action, project, permission, args)
                     if (closed || ProfileStore(app).use { StudioSettings.remoteGrant(it.readableDatabase, project) } != permission) {
-                        if (action == "dart.start") RunnerDartClient.cancel("agent:link-$id-$project-$permission")
+                        if (action == "dart.start" || action == AutomationTools.SCRIPT) RunnerDartClient.cancel("agent:link-$id-$project-$permission")
                         denied()
                     }
                     if (action == "preview.capture" || action == "dart.capture") return image(project, action, value as Map<*, *>)
@@ -265,8 +265,9 @@ internal object LauncherLink {
         private val operations by lazy { HostOperations.get(app) }
         private val names by lazy { operations.agentTools.filter { it in LinkPolicy.operations } }
 
-        private fun catalog() = names.map { operation ->
-            val contract = operations.describe(operation)
+        private fun catalog() = (names + LinkPolicy.git + AutomationTools.names).map { operation ->
+            val contract = if (operation in LinkPolicy.git) GitAgentTools.describeLink(operation)
+                else if (operation in AutomationTools.names) AutomationTools.describe(operation) else operations.describe(operation)
             val description = when (operation) {
                 "preview.start" -> "Start JIT or AOT. Pass target and previewId to attach to a running preview. Poll preview.list for readiness."
                 "preview.restart" -> "Restart the selected project preview directly on the phone."
@@ -299,6 +300,10 @@ internal object LauncherLink {
             val workspace by lazy { workspace(project, permission) }
             return when (action) {
                 "projects.select" -> info(projects.get(project))
+                in AutomationTools.names -> AutomationTools.invoke(app, project, action, args, "agent:" + workspace.owner, false) {
+                    !closed && grant(project) == permission
+                }
+                in LinkPolicy.git -> GitAgentTools.invokeLink(app, project, action, args)
                 "packages.shared" -> DraftTransfer(app, project).metadata(action)
                 "packages.createShared", "packages.link" -> PackageCalls.link(app, project, args.getString("name"),
                     action == "packages.createShared", args.opt("version") as? String)

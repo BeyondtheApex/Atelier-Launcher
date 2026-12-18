@@ -22,14 +22,14 @@ internal object ProjectTools {
         "packages.add", "packages.update", "packages.remove", "packages.resolve", "nativeCatalog.list",
         "nativeCatalog.inspect", "nativeCatalog.check", "backups.list", "backups.create", "backups.restore",
         "build.start", "build.status", "build.events", "build.cancel", "runtime.current", "runtime.activate",
-        "runtime.rollback", "preview.start", "preview.restart", "preview.stop", "dart.capture", "dart.reload", "dart.list", "dart.start",
+        "runtime.rollback", "preview.start", "preview.restart", "preview.stop", "dart.media", "dart.capture", "dart.reload", "dart.list", "dart.start",
         "dart.read", "dart.input", "dart.cancel")
 
     @JvmStatic fun invoke(context: Context, project: String, call: ProjectOperation, owner: String?): Any? {
         fun number(key: String, fallback: Long) = call.argument<Number>(key)?.toLong() ?: fallback
         if (call.method.startsWith("packages.")) return PackageCalls.invoke(context, project, call)
         return when (call.method) {
-            "dart.capture", "dart.reload", "dart.list", "dart.start", "dart.read", "dart.input", "dart.cancel" ->
+            "dart.media", "dart.capture", "dart.reload", "dart.list", "dart.start", "dart.read", "dart.input", "dart.cancel" ->
                 RunnerDartClient.invoke(context, project, requireNotNull(owner), call)
             "files.read", "files.list", "files.search" -> RunnerSourceClient.read(context, project, call)
             "iconSets.list", "iconSets.entries", "iconSets.get", "iconSets.put", "iconSets.remove",

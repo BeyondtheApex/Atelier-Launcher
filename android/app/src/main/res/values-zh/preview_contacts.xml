@@ -8,7 +8,7 @@
     <string name="preview_contacts_many">200 个示例联系人</string>
     <string name="preview_contacts_empty">空通讯录</string>
     <string name="preview_contacts_denied">模拟拒绝授权</string>
-    <string name="preview_contacts_missing">缺少夹具</string>
+    <string name="preview_contacts_missing">模拟数据源不可用</string>
     <string name="preview_contacts_device">设备联系人</string>
     <string name="preview_contacts_current">%1$s（当前）</string>
     <string name="preview_calendar_source">日历数据来源</string>

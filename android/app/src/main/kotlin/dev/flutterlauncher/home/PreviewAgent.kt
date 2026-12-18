@@ -11,7 +11,7 @@ import org.json.JSONObject
 import java.util.UUID
 
 /** One user-selected model and a private alias table for this renderer session. The management process owns all turns. */
-internal class PreviewAgent(private val context: Context, private val project: String, private val capabilities: ShellCapabilities) {
+internal class PreviewAgent(private val context: Context, private val project: String, private val capabilities: ShellCapabilities, private val session: String) {
     private data class Model(val id: String, val name: String, val binding: String, val alias: String)
     private data class Chat(val id: String, val order: Long, val title: String, var turn: String? = null)
     private var model by mutableStateOf<Model?>(null)
@@ -26,7 +26,7 @@ internal class PreviewAgent(private val context: Context, private val project: S
     private val tools = capabilities.declarations().keys.intersect(setOf(
         "files.list", "files.read", "files.search", "files.diff", "files.applyPatch", "changes.list",
         "changes.checkpoint", "changes.restore", "agent.registerTool", "preview.list", "preview.display", "preview.current", "preview.frameStats", "preview.capture", "preview.reload",
-        "dart.capture", "dart.reload", "dart.list", "dart.start", "dart.read", "dart.input", "dart.cancel"
+        "dart.capture", "dart.media", "dart.reload", "dart.list", "dart.start", "dart.read", "dart.input", "dart.cancel"
     ))
 
     val modelId get() = model?.id
@@ -35,7 +35,7 @@ internal class PreviewAgent(private val context: Context, private val project: S
         context.getString(R.string.preview_agent_disclosure, profile.name, tools.sorted().joinToString(", "))
 
     @Synchronized fun select(profile: ModelStore.Profile?) {
-        close()
+        closeChats()
         model = profile?.let { Model(it.id, it.name, it.binding(), UUID.randomUUID().toString()) }
     }
 
@@ -48,12 +48,13 @@ internal class PreviewAgent(private val context: Context, private val project: S
     @Synchronized fun bindTool(register: Boolean, descriptor: String, peer: IBinder, uid: Int): Any {
         val method = if (register) "agent.registerTool" else "agent.unregisterTool"
         if (!capabilities.allows(method)) throw HostError("undeclared", "项目未声明 $method")
-        requireSelection()
+        // Publishing a handler does not grant any model access. Each caller
+        // still needs the exact tool grant plus an editable project.
         require(descriptor.length <= 16000)
         val args = JSONObject(descriptor)
         OperationSchema.arguments(HostOperations.get(context).describe(method), HostOperations.value(args))
         if (renderer != null && renderer != peer) throw HostError("invalid_scope", "工具不属于此预览引擎")
-        val result = toolRequest(method, args, peer, uid)
+        val result = toolRequest(method, args.put("session", session), peer, uid)
         if (register) {
             renderer = peer
             peerUid = uid
@@ -79,6 +80,10 @@ internal class PreviewAgent(private val context: Context, private val project: S
         renderer?.let { runCatching { toolRequest("disconnect", JSONObject(), it, peerUid) } }
         registered.clear()
         renderer = null
+        closeChats()
+    }
+
+    private fun closeChats() {
         for (chat in chats.values) chat.turn?.let { turn ->
             runCatching { broker("agent.cancel", JSONObject().put("session", chat.id).put("turn", turn)) }
         }

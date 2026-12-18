@@ -6,7 +6,7 @@ import android.os.ParcelFileDescriptor;
 import dev.flutterlauncher.contract.DraftBuildInputs;
 
 interface IRunner {
-    const int PROTOCOL_VERSION = 66;
+    const int PROTOCOL_VERSION = 70;
     const int INVALID_HISTORY = 8;
     const int STORAGE_FULL = 9;
     const int MAX_PROJECT_ZIP_BYTES = 629145600;
@@ -61,6 +61,8 @@ interface IRunner {
     const int DRAFT_VALIDATE_HISTORY = 8;
     oneway void draftArchive(int protocolVersion, String project, String revision, int operation,
             in @nullable ParcelFileDescriptor archive, in ParcelFileDescriptor reply);
+    ParcelFileDescriptor openRender(int protocolVersion, String project, String generation, String filename);
+    void saveRender(int protocolVersion, String project, String generation, String filename, in ParcelFileDescriptor source);
     String draftGeneration(int protocolVersion, String project);
     oneway void workspaceChange(int protocolVersion, String project, String operation,
             in ParcelFileDescriptor arguments, in ParcelFileDescriptor reply);

@@ -52,8 +52,9 @@ internal object AgentArchive {
                     val turn = JSONObject().put("turn", rows.getString(0)).put("state", rows.getString(1))
                     if (messages) turn.put("task", rows.getString(2)).put("answer", rows.getString(3))
                     if (images && rows.getString(4).isNotEmpty()) {
-                        imageIds.add(rows.getString(4))
-                        turn.put("image", rows.getString(4))
+                        val ids = AgentAttachments.ids(rows.getString(4))
+                        imageIds.addAll(ids)
+                        AgentAttachments.put(turn, ids.map { AgentAttachment(it) })
                     }
                     turns.put(turn)
                 }
@@ -65,14 +66,16 @@ internal object AgentArchive {
                 while (rows.moveToNext()) {
                     cutoff = rows.getLong(0)
                     val kind = rows.getString(3)
+                    if (kind in setOf("chat_point", "point_removed", "directory_changed")) continue
                     val data = JSONObject(rows.getString(4))
+                    data.remove("receipt")
                     if (!messages) {
                         data.remove("text")
                         if (kind == "reasoning_summary") data.remove("detail")
                     }
                     if (!source) data.remove("preview")
-                    if (images) data.optString("image").takeIf(String::isNotEmpty)?.let(imageIds::add)
-                    else { data.remove("image"); data.remove("capture") }
+                    if (images) AgentAttachments.read(data).forEach { imageIds.add(it.id) }
+                    else { data.remove("image"); data.remove("attachments"); data.remove("capture") }
                     characters += data.toString().length + 100
                     if (characters > MANIFEST_LIMIT) invalid(context, R.string.archive_size)
                     events.put(JSONObject().put("id", cutoff).put("turn", rows.getString(1)).put("timeMs", rows.getLong(2))
@@ -184,8 +187,10 @@ internal object AgentArchive {
     }
 
     private fun restoreTranscript(context: Context, db: SQLiteDatabase, id: String, doc: JSONObject, images: Set<String>) {
-        fun image(item: JSONObject) = item.optString("image").also {
-            if (it.isNotEmpty() && it !in images) invalid(context, R.string.archive_reference)
+        fun image(item: JSONObject): String {
+            val photos = AgentAttachments.read(item)
+            if (photos.any { it.id !in images }) invalid(context, R.string.archive_reference)
+            return AgentAttachments.encode(photos)
         }
         val turns = doc.getJSONArray("turns")
         for (index in 0 until turns.length()) {
@@ -196,8 +201,10 @@ internal object AgentArchive {
         val events = doc.getJSONArray("events")
         for (index in 0 until events.length()) {
             val event = events.getJSONObject(index)
+            if (event.getString("kind") in setOf("chat_point", "point_removed", "directory_changed")) continue
             val data = event.getJSONObject("data")
             image(data)
+            data.remove("receipt")
             // Device-local capture cache entries are not part of an archive. Its images are.
             data.remove("capture")
             db.execSQL("INSERT INTO events(session,turn,timeMs,kind,data) VALUES(?,?,?,?,?)",

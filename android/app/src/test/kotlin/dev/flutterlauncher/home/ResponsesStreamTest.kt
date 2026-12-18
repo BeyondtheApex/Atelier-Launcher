@@ -67,6 +67,15 @@ class ResponsesStreamTest {
         assertEquals("{}", tool.args)
     }
 
+    @Test fun outputLimitIsDistinctFromADroppedConnection() {
+        val event = """{"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"}}}"""
+        val failure = assertThrows(Exception::class.java) {
+            replay(sample.substringBefore("event: response.completed") + "data: $event\n\n")
+        }
+        val incomplete = generateSequence<Throwable>(failure) { it.cause }.filterIsInstance<IncompleteResponse>().first()
+        assertEquals("max_output_tokens", incomplete.reason)
+    }
+
     @Test fun partialAnswerStillRequiresCompletion() {
         assertThrows(IncompleteStreamException::class.java) {
             replay(sample.substringBefore("event: response.completed") + "data: [DONE]\n\n")

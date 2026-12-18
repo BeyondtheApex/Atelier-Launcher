@@ -33,7 +33,7 @@ internal enum class DiskGroup(val label: Int, val note: Int, val icon: Int, val 
             key.under("databases") || key.under("files/business-objects") || key.under("files/profile-databases") || journal.matches(key) -> Database
             key.under("cache/code-reference") || key.under("no_backup/code-reference") -> Reference
             key.under("cache") || key.under("code_cache") || key.startsWith("external-cache/") -> Cache
-            key.under("files/projects") -> Source
+            key.under("files/projects") || key.under("runner/projects") || key.under("local/projects") -> Source
             else -> Other
         }
     }
@@ -80,6 +80,9 @@ internal class ResourceModel(private val app: Application) : AndroidViewModel(ap
                     val message = operation()
                     val sample = ResourceSnapshot.sample(app)
                     val runner = sampleRunner(app)
+                    if (!sample.includeWorkspace(runner.resources)) {
+                        sample.unavailable += app.getString(R.string.runner_disk_unavailable)
+                    }
                     val rows = runner.resources?.processes.orEmpty()
                     for (row in rows) {
                         sample.pss += row.pssKb

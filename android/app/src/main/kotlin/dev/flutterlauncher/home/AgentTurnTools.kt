@@ -36,6 +36,14 @@ internal class AgentTurnTools(private val context: Context, private val store: A
         record = null
     }
     private fun mayInvoke(s: AgentStore.Session, project: String, name: String): Boolean {
+        if (project == ProfileStore.BUILTIN && name in listOf(AutomationTools.TARGETS, AutomationTools.MEDIA))
+            return s.managed && s.projects.has(project) && profile().source
+        if (name in AutomationTools.names) return s.managed && project != ProfileStore.BUILTIN &&
+            s.projects.optString(project) == "edit" && profile().source &&
+            (name != AutomationTools.SCRIPT || profile().logs &&
+                s.tools.containsAll(listOf(AutomationTools.CONTROL, "dart.start", "dart.read", "dart.cancel")))
+        if (name in GitAgentTools.names) return s.managed && project != ProfileStore.BUILTIN &&
+            GitAgentTools.allowed(name, s.projects.optString(project))
         if (project == "scratch") return s.managed && s.projects.length() == 0 && name in RunnerDartClient.toolNames
         if (project == ProfileStore.BUILTIN) {
             if (name !in ProjectTools.BUILTIN_READ) return false
@@ -56,6 +64,7 @@ internal class AgentTurnTools(private val context: Context, private val store: A
         val s = current()
         val result = s.tools.filter { name -> name in HostOperations.get(context).agentTools && (mayInvoke(s, "scratch", name) || s.projects.keys().asSequence().any { mayInvoke(s, it, name) }) }.toMutableList()
         result.addAll(AgentHostTools.panelTools.filter { panelAllowed(s, it) })
+        result.addAll((GitAgentTools.names + AutomationTools.names).filter { name -> panelAllowed(s, name) && s.projects.keys().asSequence().any { mayInvoke(s, it, name) } })
         if (catalog(s).length() > 0) result.add(DartAgentTools.INVOKE)
         return result
     }
@@ -71,7 +80,7 @@ internal class AgentTurnTools(private val context: Context, private val store: A
             if (!session.projects.has(project)) return false
             val result = try { AgentHostTools.invoke(context, project, "preview.current", JSONObject().put("session", expected.getString("previewSession"))) as? Map<*, *> }
                 catch (e: HostError) { return false }
-            if (expected.optString("previewSession") != result?.get("session") || expected.optString("loadedRevision") != result?.get("loadedRevision")) return false
+            if (expected.optString("previewSession") != result?.get("session") || expected.optString("loadedRevision") != result.get("loadedRevision")) return false
         }
         for ((project, expected) in state.files) {
             if (expected.length() == 0 || project == ProfileStore.BUILTIN) continue
@@ -133,8 +142,20 @@ internal class AgentTurnTools(private val context: Context, private val store: A
             val config = profile()
             checkActive()
             if (name == "files.diff") args.put("hunks", true)
-            val value = AgentHostTools.invoke(context, target, name, args, session.id)
-            val selected = ModelToolOutput(context, config.source, config.logs, config.images).select(HostOperations.get(context).describe(name)["modelOutput"], value)
+            val receipt = if (name == "files.applyPatch") java.util.UUID.randomUUID().toString() else null
+            val value = if (name in AutomationTools.names) {
+                AutomationTools.invoke(context, target, name, args, "agent:" + session.id, true) { operation ->
+                    val current = current()
+                    !cancelled() && current.managed && (current.projects.optString(target) == "edit" ||
+                        target == ProfileStore.BUILTIN && current.projects.has(target) && operation in listOf(AutomationTools.TARGETS, AutomationTools.MEDIA)) &&
+                        operation in current.tools && profile().let { it.tools && it.source && (name != AutomationTools.SCRIPT || it.logs) }
+                }
+            } else if (name in GitAgentTools.names) {
+                if (!panelAllowed(s, name)) fail("undeclared", R.string.agent_err_delegate)
+                GitAgentTools.invoke(context, target, name, args)
+            } else AgentHostTools.invoke(context, target, name, args, session.id, receipt)
+            if (receipt != null) item.put("receipt", receipt)
+            val selected = ModelToolOutput(context, config.source, config.logs, config.images).select(AgentHostTools.describe(context, name)["modelOutput"], value)
             if (name in setOf("preview.capture", "dart.capture") && config.images && selected is Map<*, *>) {
                 val capture = selected["capture"] as String
                 val image = AgentImages.keepFrame(context, session.project, File(if (name == "dart.capture") RunnerDartClient.frames(context) else PreviewCapture.directory(context, target), capture))
@@ -160,13 +181,19 @@ internal class AgentTurnTools(private val context: Context, private val store: A
             item.put("outcome", error.code)
             JSONObject().put("error", error.code).apply {
                 if (name == "files.applyPatch" && error.details is Map<*, *>) put("details", JSONObject(error.details as Map<*, *>))
-                if (name in AgentHostTools.panelTools && e is HostError) put("message", e.message.orEmpty().take(300))
+                if ((name in AgentHostTools.panelTools || name in AutomationTools.names) && e is HostError) put("message", e.message.orEmpty().take(300))
                 val hint = when {
+                    error.code == "project_required" || error.code == "undeclared" && session.managed ->
+                        "Use the exact authorized targetProject ID. Omit targetProject for a single project. Check the project grant and tool selection."
+                    name in GitAgentTools.names && error.code == "revision_conflict" -> "Call git.status again and review the changed files or remote before retrying."
+                    name in GitAgentTools.names && error.code == "dirty_worktree" -> "Commit the intended changes first or ask the user to stash them in the Changes menu."
+                    name in GitAgentTools.names && error.code == "review_required" -> "Ask the user to review the new permissions in Sync."
+                    name in GitAgentTools.names && error.code in setOf("ssh_trust_required", "authentication_required") -> "Ask the user to check the remote and credentials in Sync."
                     name == "files.applyPatch" && args.has("checkpoint") && (error.code == "checkpoint_missing" ||
                         error.code == "invalid_argument" && !WorkspaceHistory.validCheckpointId(args.optString("checkpoint"))) ->
                             "Omit checkpoint to create one, or use the id returned by changes.checkpoint."
                     name == "files.search" && error.code == "not_directory" -> "Use a directory such as lib for path, or call files.read for one file."
-                    name == "preview.reload" && error.code == "preview_unavailable" -> "Use preview.current to get session and loadedRevision. If no JIT preview exists, request preview.start and wait for user confirmation."
+                    name in setOf("preview.current", "preview.reload") && error.code == "preview_unavailable" -> "Check preview.list for a running JIT target, then use preview.current without a stale session. If none exists, preview.start needs user confirmation."
                     name == "preview.reload" && error.code == "revision_conflict" -> "Refresh session and loadedRevision with preview.current. Each sources value must be the file's post-edit revision. Check files.search or files.read if it changed again."
                     else -> null
                 }
@@ -184,7 +211,7 @@ internal class AgentTurnTools(private val context: Context, private val store: A
         return reply
     }
     companion object {
-        val inspection = setOf(ReferenceQuery.TOOL, "files.list", "files.search", "files.read", "files.diff", "changes.list",
-            "preview.list", "preview.current", "diagnostics.read", "build.status", "dart.list", "dart.read")
+        val inspection = setOf(AutomationTools.TARGETS, ReferenceQuery.TOOL, "files.list", "files.search", "files.read", "files.diff", "changes.list",
+            "preview.list", "preview.current", "diagnostics.read", "build.status", "dart.list", "dart.read") + GitAgentTools.read
     }
 }

@@ -33,6 +33,7 @@ internal class RendererTool(messenger: BinaryMessenger, private val hostUid: Int
         }
     }
 
+    override fun frame(request: String, output: android.os.ParcelFileDescriptor) = output.close()
     override fun cancel(id: String) {
         check(Binder.getCallingUid() == hostUid)
         main.post { channel.invokeMethod("cancel", id) }

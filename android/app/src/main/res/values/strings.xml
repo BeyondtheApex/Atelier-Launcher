@@ -139,7 +139,7 @@
     <string name="ui_project_data_version_changed_reopen_the_preview">"Project data version changed. Reopen the preview."</string>
     <string name="ui_compiled_starting_flutter_preview">"Compiled. Starting Flutter preview"</string>
     <string name="ui_debug_connection">"Debug connection"</string>
-    <string name="ui_replace_and_reload">"Replace and reload"</string>
+    <string name="ui_replace_and_reload">"Replace file and reload"</string>
     <string name="ui_waiting_for_first_frame">"Waiting for first frame"</string>
     <string name="ui_preview_debug_connection">"Preview debug connection"</string>
     <string name="ui_choose_a_project_file_to_update">"Choose a project file to update"</string>
@@ -383,6 +383,7 @@
     <string name="wallpaper_hide_flutter_preview">Hide Flutter preview</string>
     <string name="wallpaper_frame_unavailable">No Flutter frame is available from this project.</string>
     <string name="preview_source_root">Project</string>
+    <string name="preview_read_only">%1$s (read-only)</string>
     <string name="preview_source_empty">No files available</string>
     <string name="packages_activity_name">"Local packages"</string>
     <string name="backup_activity_name">"Backup and restore"</string>

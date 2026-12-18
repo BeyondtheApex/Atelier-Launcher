@@ -14,7 +14,8 @@ object WorkspaceCalls {
             "files.list" -> workspace.files.list(path.orEmpty(), cursor, limit(call), call.argument<Boolean>("includeRevision") == true)
             "files.search" -> workspace.files.search(path.orEmpty(), call.argument<String>("query").orEmpty(), cursor, limit(call))
             "files.applyPatch" -> workspace.history.apply(checkpoint,
-                call.argument<List<*>>("edits") ?: throw HostError("invalid_argument", "缺少修改内容"))
+                call.argument<List<*>>("edits") ?: throw HostError("invalid_argument", "缺少修改内容"), call.argument("_agentReceipt"))
+            "changes.agentUndo" -> workspace.history.undoAgent(requireNotNull(call.argument("receipts")), call.argument("token"))
             "files.diff" -> if (call.argument<Boolean>("hunks") == true)
                 workspace.history.hunks(checkpoint, path, integer(call, "offset", 0), integer(call, "chars", 8192))
                 else workspace.history.diff(checkpoint, path)

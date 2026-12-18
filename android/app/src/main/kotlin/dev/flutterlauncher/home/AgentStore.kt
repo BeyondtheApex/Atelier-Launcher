@@ -8,7 +8,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-internal class AgentStore(private val context: Context) : SQLiteOpenHelper(context, File(context.noBackupFilesDir, "agents.sqlite").path, null, 5), java.io.Closeable {
+internal class AgentStore(private val context: Context) : SQLiteOpenHelper(context, File(context.noBackupFilesDir, "agents.sqlite").path, null, 6), java.io.Closeable {
     @JvmRecord data class Session(val id: String, val project: String, val profile: String, val binding: String, val tools: List<String>,
         val state: String, val turn: String, val projects: JSONObject, val managed: Boolean)
     @JvmRecord data class RecoveryState(val files: Map<String, JSONObject>, val previews: Map<String, JSONObject>)
@@ -24,7 +24,7 @@ internal class AgentStore(private val context: Context) : SQLiteOpenHelper(conte
         db.execSQL("""CREATE TABLE events(id INTEGER PRIMARY KEY AUTOINCREMENT,session TEXT NOT NULL REFERENCES sessions(id),
             turn TEXT NOT NULL,timeMs INTEGER NOT NULL,kind TEXT NOT NULL,data TEXT NOT NULL)""")
         db.execSQL("CREATE INDEX session_events ON events(session,id)")
-        onUpgrade(db, 2, 5)
+        onUpgrade(db, 2, 6)
     }
     override fun onUpgrade(db: SQLiteDatabase, old: Int, next: Int) {
         if (old < 2) db.execSQL("ALTER TABLE turns ADD COLUMN revisions TEXT NOT NULL DEFAULT '{}'")
@@ -35,6 +35,11 @@ internal class AgentStore(private val context: Context) : SQLiteOpenHelper(conte
             db.execSQL("ALTER TABLE sessions ADD COLUMN memoryCursor INTEGER NOT NULL DEFAULT 0")
         }
         if (old < 4) db.execSQL("ALTER TABLE turns ADD COLUMN image TEXT NOT NULL DEFAULT ''")
+        if (old < 6) {
+            db.execSQL("""CREATE TABLE chat_points(event INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+                project TEXT NOT NULL, point TEXT UNIQUE NOT NULL, memory TEXT NOT NULL, cursor INTEGER NOT NULL)""")
+            db.execSQL("CREATE TABLE pending_chat_restore(point TEXT PRIMARY KEY,review TEXT NOT NULL)")
+        }
         if (old < 5) {
             db.execSQL("ALTER TABLE sessions ADD COLUMN projects TEXT")
             db.execSQL("ALTER TABLE sessions ADD COLUMN managed INTEGER NOT NULL DEFAULT 0")
@@ -57,9 +62,9 @@ internal class AgentStore(private val context: Context) : SQLiteOpenHelper(conte
         event(session.id, session.turn, "permissions", JSONObject().put("projects", projects).put("tools", selected))
     }
 
-    fun image(session: String, nonce: String): String =
+    fun images(session: String, nonce: String): List<String> =
         readableDatabase.rawQuery("SELECT image FROM turns WHERE session=? AND nonce=?", arrayOf(session, nonce)).use {
-            if (it.moveToFirst()) it.getString(0) else ""
+            if (it.moveToFirst()) AgentAttachments.ids(it.getString(0)) else emptyList()
         }
 
     fun snapshot(session: String, turn: String, bytes: ByteArray?) =
@@ -102,6 +107,161 @@ internal class AgentStore(private val context: Context) : SQLiteOpenHelper(conte
         return RecoveryState(files, previews)
     }
 
+    fun undoRange(id: String, turn: String): AgentUndoRange {
+        val result = AgentUndoRange()
+        readableDatabase.rawQuery("""SELECT id,kind,data FROM events WHERE session=? AND id>=
+            (SELECT MIN(id) FROM events WHERE session=? AND turn=? AND kind='user') ORDER BY id""",
+            arrayOf(id, id, turn)).use { rows ->
+            while (rows.moveToNext()) {
+                result.last = rows.getLong(0)
+                val kind = rows.getString(1)
+                if (kind == "user" || kind == "tool_call" || kind == "tool_result") result.accept(kind, JSONObject(rows.getString(2)))
+            }
+        }
+        return result
+    }
+
+    data class ChatPoint(val event: Long, val session: String, val turn: String, val project: String, val point: String)
+
+    fun lastEvent(id: String) = DatabaseUtils.longForQuery(readableDatabase,
+        "SELECT IFNULL(MAX(id),0) FROM events WHERE session=?", arrayOf(id))
+
+    fun savePoint(session: Session, project: String, point: GitCheckpoint) = transaction { db ->
+        event(session.id, session.turn, "chat_point", JSONObject().put("point", point.id).put("project", project)
+            .put("title", point.title).put("time", point.time))
+        db.execSQL("""INSERT INTO chat_points(event,project,point,memory,cursor)
+            SELECT ?,?,?,memory,memoryCursor FROM sessions WHERE id=?""",
+            arrayOf<Any>(lastEvent(session.id), project, point.id, session.id))
+    }
+
+    fun point(point: String): ChatPoint = readableDatabase.rawQuery("""SELECT e.id,e.session,e.turn,c.project
+        FROM chat_points c JOIN events e ON c.event=e.id WHERE c.point=?""", arrayOf(point)).use {
+        if (!it.moveToFirst()) fail("revision_conflict", R.string.agent_undo_stale)
+        ChatPoint(it.getLong(0), it.getString(1), it.getString(2), it.getString(3), point)
+    }
+
+    fun pointHistory(before: Long, project: String, session: String): JSONObject {
+        val items = JSONArray()
+        var next = 0L
+        val args = mutableListOf(before.toString())
+        val filters = buildString {
+            if (project.isNotEmpty()) { append(" AND c.project=?"); args.add(project) }
+            if (session.isNotEmpty()) { append(" AND e.session=?"); args.add(session) }
+        }
+        readableDatabase.rawQuery("""SELECT c.event,c.point,c.project,e.data,e.session,s.title,s.project,s.projects,
+            substr(t.task,1,100) FROM chat_points c JOIN events e ON e.id=c.event
+            JOIN sessions s ON s.id=e.session JOIN turns t ON t.session=e.session AND t.nonce=e.turn
+            WHERE c.event<? $filters ORDER BY c.event DESC LIMIT 41""", args.toTypedArray()).use { rows ->
+            while (rows.moveToNext()) {
+                if (items.length() == 40) { next = items.getJSONObject(39).getLong("event"); break }
+                val target = rows.getString(2)
+                val canEdit = grants(rows.getString(6), rows.getString(7)).optString(target) == "edit"
+                items.put(JSONObject(rows.getString(3)).put("event", rows.getLong(0)).put("point", rows.getString(1))
+                    .put("project", target).put("session", rows.getString(4)).put("chat", rows.getString(5))
+                    .put("editable", canEdit).put("after", rows.getString(8)))
+            }
+        }
+        return JSONObject().put("items", items).put("next", next)
+    }
+
+    fun removePoint(point: ChatPoint) = transaction { db ->
+        check(db.delete("events", "id=? AND session=? AND kind='chat_point'",
+            arrayOf(point.event.toString(), point.session)) == 1)
+        event(point.session, point.turn, "point_removed", JSONObject().put("point", point.point))
+    }
+
+    fun pendingRestores() = readableDatabase.rawQuery("SELECT point,review FROM pending_chat_restore", null).use {
+        buildList { while (it.moveToNext()) add(point(it.getString(0)) to it.getString(1)) }
+    }
+
+    fun prepareRestore(point: ChatPoint, review: String) = writableDatabase.execSQL(
+        "INSERT INTO pending_chat_restore VALUES(?,?)", arrayOf(point.point, review))
+
+    fun clearRestore(point: ChatPoint) = writableDatabase.execSQL(
+        "DELETE FROM pending_chat_restore WHERE point=?", arrayOf(point.point))
+
+    fun pointImpact(point: ChatPoint): AgentPointImpact {
+        val impact = AgentPointImpact(point.project)
+        readableDatabase.rawQuery("""SELECT kind,data FROM events WHERE session=? AND id>?
+            AND kind IN ('user','chat_point','tool_result','directory_changed') ORDER BY id""",
+            arrayOf(point.session, point.event.toString())).use { rows ->
+            while (rows.moveToNext()) {
+                val kind = rows.getString(0)
+                impact.add(kind, if (kind == "user") "" else JSONObject(rows.getString(1)).optString("project"))
+            }
+        }
+        return impact
+    }
+
+    // Event IDs order all sessions, including concurrent turns with identical wall times.
+    fun affected(point: ChatPoint): List<String> = readableDatabase.rawQuery("""SELECT DISTINCT s.id,s.project,s.projects
+        FROM events e JOIN sessions s ON s.id=e.session WHERE e.id>? AND e.session<>?
+        AND e.kind IN ('user','answer','tool_result','text','done','interrupted')""",
+        arrayOf(point.event.toString(), point.session)).use { rows ->
+        buildList {
+            while (rows.moveToNext()) if (grants(rows.getString(1), rows.getString(2)).has(point.project)) add(rows.getString(0))
+        }
+    }
+
+    fun finishRestore(point: ChatPoint, changed: Boolean) {
+        val session = session(null, point.session)
+        rewind(session, point.turn, emptySet(), point, changed)
+    }
+
+    fun staleProject(id: String): String? = readableDatabase.rawQuery(
+        "SELECT data FROM events WHERE session=? AND kind='directory_changed' ORDER BY id DESC LIMIT 1", arrayOf(id)).use {
+        if (it.moveToFirst()) JSONObject(it.getString(0)).getString("project") else null
+    }
+
+    // Rebuild summaries from the retained prefix. A previous summary may include deleted turns.
+    fun rewind(session: Session, turn: String, keep: Set<String>, point: ChatPoint? = null, changed: Boolean = false) {
+        val unused = transaction { db ->
+            val id = session.id
+            val cutoff = point?.event?.plus(1) ?: DatabaseUtils.longForQuery(db,
+                "SELECT id FROM events WHERE session=? AND turn=? AND kind='user' ORDER BY id LIMIT 1", arrayOf(id, turn))
+            val ids = mutableSetOf<String>()
+            db.rawQuery("SELECT data FROM events WHERE session=? AND id>=? AND kind IN ('user','tool_result')",
+                arrayOf(id, cutoff.toString())).use { rows ->
+                while (rows.moveToNext()) AgentAttachments.read(JSONObject(rows.getString(0))).forEach { ids.add(it.id) }
+            }
+            ids.removeAll(keep)
+            val first = DatabaseUtils.longForQuery(db, "SELECT rowid FROM turns WHERE session=? AND nonce=?", arrayOf(id, turn))
+            val untouched = point?.let { pointImpact(it).otherProjects }.orEmpty()
+            db.delete("turns", "session=? AND rowid>=?", arrayOf(id, (if (point == null) first else first + 1).toString()))
+            db.delete("events", "session=? AND id>=?", arrayOf(id, cutoff.toString()))
+            val previous = db.rawQuery("SELECT nonce FROM turns WHERE session=? ORDER BY rowid DESC LIMIT 1", arrayOf(id)).use {
+                if (it.moveToFirst()) it.getString(0) else ""
+            }
+            db.execSQL("""UPDATE sessions SET turn=?,state='ready',memory='',memoryCursor=0,updated=?,
+                title=CASE WHEN ?='' THEN ? ELSE title END WHERE id=?""",
+                arrayOf<Any>(previous, System.currentTimeMillis(), previous, context.getString(R.string.ui_new_conversation), id))
+            if (point != null) {
+                check(previous == point.turn)
+                db.execSQL("""UPDATE sessions SET memory=(SELECT memory FROM chat_points WHERE point=?),
+                    memoryCursor=(SELECT cursor FROM chat_points WHERE point=?) WHERE id=?""", arrayOf(point.point, point.point, id))
+                if (changed) for (other in affected(point)) {
+                    val peer = this.session(null, other)
+                    event(other, peer.turn, "directory_changed", JSONObject().put("project", point.project))
+                    db.execSQL("UPDATE turns SET snapshot=NULL WHERE session=? AND state='interrupted'", arrayOf(other))
+                }
+                for (project in untouched) {
+                    event(id, previous, "directory_changed", JSONObject().put("project", project).put("retained", true))
+                }
+                clearRestore(point)
+            }
+            event(id, previous, "rewound", JSONObject().put("cutoff", cutoff))
+            db.rawQuery("""SELECT data FROM events JOIN sessions ON sessions.id=events.session
+                WHERE project=? AND kind IN ('user','tool_result')""", arrayOf(session.project)).use { rows ->
+                while (ids.isNotEmpty() && rows.moveToNext()) AgentAttachments.read(JSONObject(rows.getString(0))).forEach { ids.remove(it.id) }
+            }
+            ids
+        }
+        unused.forEach { runCatching { AgentImages.file(context, session.project, it).delete() } }
+    }
+
+    fun undoNote(id: String): Boolean = DatabaseUtils.longForQuery(readableDatabase,
+        "SELECT EXISTS(SELECT 1 FROM events WHERE session=? AND kind IN ('undo_requested','rewound'))", arrayOf(id)) != 0L
+
     fun priorOperations(session: String, nonce: String) = buildString {
         readableDatabase.rawQuery("""SELECT kind,data FROM events WHERE session=? AND turn=?
             AND kind IN ('tool_call','tool_result') ORDER BY id DESC LIMIT 24""", arrayOf(session, nonce)).use {
@@ -135,7 +295,8 @@ internal class AgentStore(private val context: Context) : SQLiteOpenHelper(conte
             it.moveToFirst() && it.getString(0) == turn
         }
 
-    fun begin(session: Session, nonce: String, task: String, revisions: String, location: String, image: String, background: String) = transaction { db ->
+    fun begin(session: Session, nonce: String, task: String, revisions: String, location: String, photos: List<AgentAttachment>) = transaction { db ->
+        val image = AgentAttachments.encode(photos)
         db.rawQuery("SELECT task,revisions,image FROM turns WHERE session=? AND nonce=?", arrayOf(session.id, nonce)).use { row ->
             if (row.moveToFirst()) {
                 if (row.getString(0) != task || row.getString(1) != revisions || row.getString(2) != image) fail("request_conflict", R.string.studio_agent_task_changed)
@@ -145,9 +306,9 @@ internal class AgentStore(private val context: Context) : SQLiteOpenHelper(conte
         if (session.state == "running" || session.state == "queued") fail("busy", R.string.studio_agent_busy)
         db.execSQL("INSERT INTO turns(session,nonce,task,revisions,location,image,state) VALUES(?,?,?,?,?,?,'queued')",
             arrayOf(session.id, nonce, task, revisions, location, image))
-        db.execSQL("UPDATE sessions SET turn=?,state='queued',updated=? WHERE id=?", arrayOf<Any>(nonce, System.currentTimeMillis(), session.id))
-        val message = JSONObject().put("text", task).put("image", image)
-        if (image.isNotEmpty() && background in setOf("system", "sample")) message.put("background", background)
+        db.execSQL("UPDATE sessions SET title=CASE WHEN turn='' THEN ? ELSE title END,turn=?,state='queued',updated=? WHERE id=?",
+            arrayOf<Any>(task.take(120), nonce, System.currentTimeMillis(), session.id))
+        val message = AgentAttachments.put(JSONObject().put("text", task), photos)
         event(session.id, nonce, "user", message)
         true
     }
@@ -194,13 +355,13 @@ internal class AgentStore(private val context: Context) : SQLiteOpenHelper(conte
         val images = transaction { db ->
             val ids = mutableSetOf<String>()
             db.rawQuery("SELECT data FROM events WHERE session=? AND kind IN ('user','tool_result')", arrayOf(session.id)).use { rows ->
-                while (rows.moveToNext()) JSONObject(rows.getString(0)).optString("image").takeIf(String::isNotEmpty)?.let(ids::add)
+                while (rows.moveToNext()) AgentAttachments.read(JSONObject(rows.getString(0))).forEach { ids.add(it.id) }
             }
             for (table in listOf("events", "turns")) db.delete(table, "session=?", arrayOf(session.id))
             db.delete("sessions", "id=?", arrayOf(session.id))
             db.rawQuery("""SELECT data FROM events JOIN sessions ON sessions.id=events.session
                 WHERE project=? AND kind IN ('user','tool_result')""", arrayOf(session.project)).use { rows ->
-                while (ids.isNotEmpty() && rows.moveToNext()) ids.remove(JSONObject(rows.getString(0)).optString("image"))
+                while (ids.isNotEmpty() && rows.moveToNext()) AgentAttachments.read(JSONObject(rows.getString(0))).forEach { ids.remove(it.id) }
             }
             ids
         }
@@ -210,14 +371,11 @@ internal class AgentStore(private val context: Context) : SQLiteOpenHelper(conte
     fun recentStart(session: String, turn: String, available: Long, tokens: ModelTokens): Long {
         var first = Long.MAX_VALUE
         var remaining = available
-        var images = 0
         readableDatabase.rawQuery("""SELECT rowid,task,answer,image FROM turns WHERE session=? AND nonce<>?
             AND rowid>(SELECT memoryCursor FROM sessions WHERE id=?) ORDER BY rowid DESC""", arrayOf(session, turn, session)).use {
             while (it.moveToNext()) {
-                if (it.getString(3).isNotEmpty()) {
-                    if (++images > 3) break
-                    remaining -= 1024
-                }
+                val count = AgentAttachments.ids(it.getString(3)).size
+                remaining -= 1024L * count
                 remaining -= 24L + tokens.countTokens(it.getString(1)) + tokens.countTokens(it.getString(2))
                 if (remaining < 0) break
                 first = it.getLong(0)
@@ -258,7 +416,7 @@ internal class AgentStore(private val context: Context) : SQLiteOpenHelper(conte
         readableDatabase.rawQuery("""SELECT task,answer,state,image FROM turns WHERE session=? AND nonce<>? AND rowid>=?
             AND rowid>(SELECT memoryCursor FROM sessions WHERE id=?) ORDER BY rowid""", arrayOf(session, nonce, recentStart.toString(), session)).use {
             while (it.moveToNext()) {
-                messages.put(JSONObject().put("role", "user").put("content", it.getString(0)).put("image", it.getString(3)))
+                messages.put(JSONObject().put("role", "user").put("content", it.getString(0)).put("imageIds", JSONArray(AgentAttachments.ids(it.getString(3)))))
                 val answer = it.getString(1).ifEmpty { "Previous turn: " + it.getString(2) + ". Check the current workspace before continuing." }
                 messages.put(JSONObject().put("role", "assistant").put("content", answer))
             }
@@ -278,8 +436,12 @@ internal class AgentStore(private val context: Context) : SQLiteOpenHelper(conte
                 val data = rows.getString(4)
                 if (items.length() == limit || (items.length() > 0 && size + data.length > 64000)) { more = true; break }
                 cursor = rows.getLong(0)
+                val visible = JSONObject(data)
+                val receipt = visible.remove("receipt")
+                if (rows.getString(3) == "tool_result" && visible.optString("operation") == "files.applyPatch")
+                    visible.put("localPatch", receipt != null)
                 items.put(JSONObject().put("id", cursor).put("turn", rows.getString(1)).put("timeMs", rows.getLong(2))
-                    .put("kind", rows.getString(3)).put("data", JSONObject(data)))
+                    .put("kind", rows.getString(3)).put("data", visible))
                 size += data.length
             }
         }

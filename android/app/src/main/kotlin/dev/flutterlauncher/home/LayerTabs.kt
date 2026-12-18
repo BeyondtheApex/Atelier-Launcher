@@ -1,9 +1,16 @@
 package dev.flutterlauncher.home
 
 import android.content.Intent
+import android.content.ActivityNotFoundException
+import android.os.ParcelFileDescriptor
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import dev.flutterlauncher.contract.PreviewBackground
+import dev.flutterlauncher.contract.HiddenLayer
 import android.os.Bundle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -97,6 +104,103 @@ internal class LayerTabs(private val activity: PreviewToolsHost, queries: Previe
                 members = PreviewLayers.command(activity, "toggle", Bundle(info).apply { putBoolean(PreviewLayers.SHOW, show) })
             }, enabled = !visible || canHide)
         }
+        if (!visible) {
+            val active = PreviewLayers.hiddenLayer(members.getBundle(role))
+            val choices = listOf(
+                Triple(HiddenLayer.KEEP_RUNNING, R.string.layer_mode_linked, R.string.layer_keep_running),
+                Triple(HiddenLayer.BACKGROUND, R.string.layer_mode_background, R.string.layer_background),
+                Triple(HiddenLayer.DISCONNECT, R.string.layer_mode_disconnected, R.string.layer_disconnect)
+            )
+            Options(R.string.layer_when_hidden, active, choices) { option ->
+                members = PreviewLayers.command(activity, "hiddenBehavior", Bundle(info).apply {
+                    putString(PreviewLayers.WHEN_HIDDEN, option.name)
+                })
+            }
+            Text(stringResource(choices.first { it.first == active }.third),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        HorizontalDivider()
+    }
+
+    @Composable private fun <T> Options(
+        title: Int, active: T, choices: List<Triple<T, Int, Int>>, choose: (T) -> Unit
+    ) {
+        val groupLabel = stringResource(title)
+        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant) {
+            Row(Modifier.fillMaxWidth().selectableGroup().semantics { contentDescription = groupLabel }
+                .padding(3.dp)) {
+                for ((option, label, description) in choices) {
+                    val selected = active == option
+                    val detail = stringResource(description)
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = MaterialTheme.shapes.small,
+                        color = if (selected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
+                        contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                    ) {
+                        Box(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .selectable(selected, enabled = !busy, role = Role.RadioButton) {
+                                    choose(option)
+                                }.semantics { stateDescription = detail },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(stringResource(label), style = MaterialTheme.typography.labelLarge,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun background(choice: PreviewBackground, photo: ParcelFileDescriptor? = null) =
+        PreviewLayers.command(activity, "background", Bundle(info).apply {
+            putString(PreviewBackground.KEY, choice.name)
+            if (photo != null) putParcelable(PreviewBackground.IMAGE, photo)
+        })
+
+    @Composable private fun Background(home: Bundle) {
+        val active = PreviewBackground.read(home.getString(PreviewBackground.KEY))
+        val choices = listOf(
+            PreviewBackground.DEFAULT to R.string.layer_bg_default,
+            PreviewBackground.SYSTEM to R.string.layer_bg_system,
+            PreviewBackground.GRADIENT to R.string.layer_bg_gradient,
+            PreviewBackground.PHOTO to R.string.layer_bg_photo
+        )
+        val scope = rememberCoroutineScope()
+        val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) scope.launch {
+                busy = true
+                try {
+                    members = withContext(Dispatchers.IO) {
+                        previewPhoto(activity, uri).use {
+                            ensureActive()
+                            background(PreviewBackground.PHOTO, it)
+                        }
+                    }
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    message = activity.getString(R.string.layer_bg_failed)
+                } finally {
+                    busy = false
+                }
+            }
+        }
+        Text(stringResource(R.string.layer_bg), style = MaterialTheme.typography.labelLarge)
+        Options(R.string.layer_bg, active, choices.map { Triple(it.first, it.second, it.second) }) { choice ->
+            message = ""
+            if (choice != PreviewBackground.PHOTO) members = background(choice)
+            else try {
+                picker.launch(arrayOf("image/*"))
+            } catch (_: ActivityNotFoundException) {
+                message = activity.getString(R.string.ui_no_image_picker_available)
+            }
+        }
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        Text(stringResource(R.string.layer_bg_hint), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
         HorizontalDivider()
     }
 
@@ -104,7 +208,11 @@ internal class LayerTabs(private val activity: PreviewToolsHost, queries: Previe
     @Composable fun Empty() {
         if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
         if (!adding) {
-            PreviewToolButton(R.string.layer_add) { adding = true }
+            if (role == OutputTargets.HOME && selected == OutputTargets.PAPER &&
+                members.getBundle(OutputTargets.PAPER) == null) {
+                members.getBundle(role)?.let { Background(it) }
+            }
+            PreviewToolButton(R.string.layer_add, enabled = !busy) { adding = true }
             return
         }
         val target = selected

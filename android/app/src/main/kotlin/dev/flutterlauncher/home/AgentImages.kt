@@ -10,6 +10,47 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal data class AgentAttachment(val id: String, val background: String = "")
+
+// Keep single-image requests, drafts and archives readable without a database migration.
+internal object AgentAttachments {
+    fun read(data: JSONObject): List<AgentAttachment> {
+        fun photo(item: JSONObject) = AgentAttachment(item.getString("image"),
+            item.optString("background").takeIf { it == "system" || it == "sample" }.orEmpty())
+        val items = data.optJSONArray("attachments")
+            ?: return if (data.optString("image").isEmpty()) emptyList() else listOf(photo(data))
+        require(!data.has("image"))
+        return List(items.length()) { photo(items.getJSONObject(it)) }
+    }
+
+    fun put(data: JSONObject, photos: List<AgentAttachment>): JSONObject {
+        fun add(target: JSONObject, photo: AgentAttachment) {
+            target.put("image", photo.id)
+            if (photo.background.isNotEmpty()) target.put("background", photo.background)
+        }
+        if (photos.size == 1) add(data, photos.single())
+        else if (photos.isNotEmpty()) data.put("attachments", JSONArray().apply {
+            photos.forEach { put(JSONObject().apply { add(this, it) }) }
+        })
+        return data
+    }
+
+    // turns.image holds only the ordered file IDs. Frame labels live in user events.
+    fun encode(photos: List<AgentAttachment>) = when (photos.size) {
+        0 -> ""
+        1 -> photos.single().id
+        else -> JSONArray(photos.map { it.id }).toString()
+    }
+
+    fun ids(stored: String): List<String> = when {
+        stored.isEmpty() -> emptyList()
+        stored.startsWith("[") -> AgentStore.strings(JSONArray(stored))
+        else -> listOf(stored)
+    }
+}
 
 internal object AgentImages {
     private val valid = Regex("[a-f0-9-]{36}\\.(png|jpg)")

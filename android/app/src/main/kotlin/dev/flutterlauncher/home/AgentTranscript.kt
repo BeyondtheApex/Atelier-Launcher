@@ -8,8 +8,7 @@ internal data class AgentTrace(val kind: String, val data: JSONObject)
 
 internal class AgentTranscriptTurn(val id: String) {
     var prompt by mutableStateOf("")
-    var image by mutableStateOf("")
-    var background by mutableStateOf("")
+    var photos by mutableStateOf(emptyList<AgentAttachment>())
     var answer by mutableStateOf("")
     var phase by mutableStateOf("")
     var phaseDetail by mutableStateOf("")
@@ -20,14 +19,34 @@ internal class AgentTranscriptTurn(val id: String) {
     var calls by mutableIntStateOf(0)
     var total by mutableStateOf<JSONObject?>(null)
     val trace = mutableStateListOf<AgentTrace>()
+    val patchProjects = mutableSetOf<String>()
+    private val pendingPatches = mutableSetOf<String>()
+    private var uncertain = false
+    val patchComplete get() = !uncertain && pendingPatches.isEmpty()
     private var final = false
     fun accept(kind: String, data: JSONObject, time: Long) {
+        if (kind == "undo_requested") return
+        if (kind == "files_undone") return
+        if (data.optString("operation") == "files.applyPatch") {
+            val call = data.optString("callId")
+            if (kind == "tool_call" && !pendingPatches.add(call)) uncertain = true
+            if (kind == "tool_result") {
+                if (!pendingPatches.remove(call)) uncertain = true
+                if (data.optString("outcome") !in rejectedPatches) {
+                    if (data.optString("outcome") != "ok" || !data.has("revisions")) uncertain = true
+                    else if (data.getJSONObject("revisions").length() > 0) {
+                        if (!data.optBoolean("localPatch")) uncertain = true
+                        patchProjects.add(data.optString("project"))
+                    }
+                }
+            }
+        }
         if (started == 0L) started = time
         updated = time
         phase = if (kind in setOf("request_usage","context_budget","reasoning_summary")) phase else kind
         when (kind) {
-            "user" -> { prompt = data.optString("text"); image = data.optString("image"); background = data.optString("background") }
-            "request", "model_start", "resumed" -> {
+            "user" -> { prompt = data.optString("text"); photos = AgentAttachments.read(data) }
+            "request", "model_start", "retry", "resumed" -> {
                 if (answer.isNotEmpty()) trace.add(AgentTrace("interim", JSONObject().put("detail", answer)))
                 answer = ""; final = false; error = ""
                 if (kind != "resumed") requests++
@@ -39,7 +58,6 @@ internal class AgentTranscriptTurn(val id: String) {
             }
             "context_budget" -> Unit
             else -> {
-                if (kind == "retry") requests++
                 if (kind == "tool_call") calls++
                 if (kind == "compression" || kind == "recovery") phaseDetail = data.optString("detail")
                 if (kind in setOf("error","cancelled","interrupted")) error = data.optString("error",kind)
@@ -72,6 +90,7 @@ internal class AgentContextState {
 
 internal fun explainAgentError(context: Context, code: String): String {
         val hint = when (code) {
+            "output_limit" -> context.getString(R.string.agent_output_limit)
             "context_limit" -> context.getString(R.string.ui_the_input_exceeds_the_model_budget_shorten)
             "provider_context_limit" -> context.getString(R.string.ui_the_service_reported_a_context_overflow_check)
             "http_404" -> context.getString(R.string.ui_endpoint_or_model_not_found_check_the)

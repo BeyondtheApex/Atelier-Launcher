@@ -51,9 +51,26 @@ internal class RunnerPreviewControl(private val context: Context, private val se
             .put("loadedRevision", "${owner.sessionId}/${owner.loadedGeneration}")
     }
 
-    internal fun replaceSource(owner: IncrementalCompiler, name: String, expected: String, loaded: String, text: String): JSONObject {
+    fun reloadAssets(owner: IncrementalCompiler, request: JSONObject): JSONObject =
+        ProjectWorkspace.exclusive(context, owner.project.id()) {
+            status(owner, request.getString("loadedRevision"))
+            applyAssets(owner, request.getString("path"), request.getString("revision"))
+        }
+
+    private fun applyAssets(owner: IncrementalCompiler, name: String, revision: String): JSONObject {
+        val reply = withVm {
+            it.reloadAssets(IRunner.PROTOCOL_VERSION, owner.project.id(), owner.sessionId, name, revision)
+        }
+        val result = JSONObject(reply)
+        if (!result.getBoolean("accepted")) throw HostError("reload_failed", result.optString("warning"))
+        owner.loadedGeneration++
+        return result
+    }
+
+    internal fun replaceFile(owner: IncrementalCompiler, name: String, expected: String, loaded: String,
+                             input: java.io.InputStream): JSONObject {
         val app = context
-        if (!SharedSources.editableDart(name)) throw HostError("invalid_argument", "需要项目内的 Dart 文件")
+        val dart = SharedSources.editableDart(name)
         val project = owner.project.id()
         val group = owner.queries?.owner?.intent?.getStringExtra(PreviewLayers.GROUP)
         val siblings = PreviewLayers.list(app).filter {
@@ -61,18 +78,27 @@ internal class RunnerPreviewControl(private val context: Context, private val se
                 it.getString("slot")!!.startsWith("jit") && it.getString("session") != owner.sessionId
         }.map { it to (PreviewProvider.invoke(app, project, ProjectOperation("preview.current",
             mapOf("session" to it.getString("session")))) as Map<*, *>) }
-        val result = DraftTransfer.locked(app, project) { transfer ->
+        val (result, revision) = DraftTransfer.locked(app, project) { transfer ->
             status(owner, loaded)
-            val edit = mapOf("path" to name, "expectedRevision" to expected,
-                "operation" to "write", "text" to text)
-            transfer.invokeLocked(ProjectOperation("files.applyPatch", mapOf("edits" to listOf(edit))))
-            applyChanges(owner, mapOf(name to text.toByteArray()))
+            if (dart) {
+                val bytes = ImportedFile.read(input, app.cacheDir.toPath(), WorkspaceFiles.MAX_BYTES.toLong()).use {
+                    java.nio.file.Files.readAllBytes(it.stage)
+                }
+                val edit = mapOf("path" to name, "expectedRevision" to expected,
+                    "operation" to "write", "text" to WorkspaceFiles.decode(bytes))
+                transfer.invokeLocked(ProjectOperation("files.applyPatch", mapOf("edits" to listOf(edit))))
+                applyChanges(owner, mapOf(name to bytes)) to WorkspaceFiles.revision(bytes)
+            } else {
+                val revision = transfer.importFileLocked(name, expected, input)
+                applyAssets(owner, name, revision) to revision
+            }
         }
         for ((sibling, status) in siblings) {
             try {
-                val reply = PreviewProvider.invoke(app, project, ProjectOperation("preview.reload", mapOf(
-                    "session" to status["session"], "loadedRevision" to status["loadedRevision"],
-                    "sources" to mapOf(name to WorkspaceFiles.revision(text.toByteArray()))))) as Map<*, *>
+                val args = mapOf("session" to status["session"], "loadedRevision" to status["loadedRevision"])
+                val reload = if (dart) ProjectOperation("preview.reload", args + ("sources" to mapOf(name to revision)))
+                    else ProjectOperation("preview.reloadAssets", args + mapOf("path" to name, "revision" to revision))
+                val reply = PreviewProvider.invoke(app, project, reload) as Map<*, *>
                 if (reply["reassembled"] != true) throw HostError("reload_failed", reply["warning"]?.toString())
             } catch (failure: Exception) {
                 throw HostError("reload_failed", sibling.getString(PreviewLayers.ROLE) + " · " + failure.localizedMessage)

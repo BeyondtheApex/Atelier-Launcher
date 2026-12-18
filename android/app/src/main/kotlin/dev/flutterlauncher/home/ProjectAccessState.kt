@@ -32,6 +32,8 @@ internal class ProjectAccessState(private val app: Application) : AndroidViewMod
     var revision: String? = null
         private set
     private var replacement: ProjectReplacement? = null
+    private var repository: ProjectGit? = null
+    private var gitSource: String? = null
     var page by mutableStateOf<AccessPage?>(null)
         private set
     var failure by mutableStateOf<Exception?>(null)
@@ -51,7 +53,9 @@ internal class ProjectAccessState(private val app: Application) : AndroidViewMod
         document = intent.data
         build = intent.getStringExtra("build")
         running = showRunning ?: (build != null)
-        revision = savedRevision
+        revision = savedRevision ?: intent.getStringExtra("gitRevision")
+        gitSource = intent.getStringExtra("gitSource")
+        if (gitSource != null) repository = ProjectGit(app, replace ?: requireNotNull(review))
         replacement = replace?.let { ProjectReplacement(app, it, requireNotNull(review)) }
         load()
     }
@@ -117,7 +121,7 @@ internal class ProjectAccessState(private val app: Application) : AndroidViewMod
         val fileCount = if (stage == null) 0L else Files.walk(input!!.directory().toPath()).use { files ->
             files.filter { Files.isRegularFile(it) }.count()
         }
-        val source = document?.let { uri ->
+        val source = gitSource ?: document?.let { uri ->
             runCatching { app.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
                 if (it.moveToFirst()) it.getString(0) else null
             } }.getOrNull() ?: uri.lastPathSegment
@@ -139,7 +143,7 @@ internal class ProjectAccessState(private val app: Application) : AndroidViewMod
                     if (!(operation?.published() ?: projects.installed(stage))) {
                         if (!projects.restoreDocument(stage)) throw java.io.IOException("审查归档已过期，请重新导入")
                         if (operation == null) projects.commitReview(stage, data.caps)
-                        else operation.publish(revision, data.caps)
+                        else operation.publish(revision, data.caps, repository)
                     }
                     projects.discardDocument(stage)
                 }
@@ -153,7 +157,7 @@ internal class ProjectAccessState(private val app: Application) : AndroidViewMod
     override fun onCleared() {
         review?.let { stage -> executor.execute {
             try {
-                projects.discardDocument(stage)
+                repository?.discard(stage) ?: projects.discardDocument(stage)
             } catch (error: Exception) { android.util.Log.w("ProjectReview", app.getString(R.string.ui_could_not_clear_staged_project), error) }
         } }
     }

@@ -7,6 +7,8 @@ internal object AgentHostTools {
     val panelTools = listOf(ReferenceQuery.TOOL, AgentWeb.SEARCH, AgentWeb.FETCH)
 
     fun describe(context: Context, name: String): Map<String, Any?> {
+        if (name in AutomationTools.names) return AutomationTools.describe(name)
+        if (name in GitAgentTools.names) return GitAgentTools.describe(name)
         if (name == ReferenceQuery.TOOL) return ReferenceQuery.descriptor
         if (name == AgentWeb.SEARCH || name == AgentWeb.FETCH) return AgentWeb.descriptor(name)
         require(name in HostOperations.get(context).agentTools || name == DYNAMIC_TOOL)
@@ -18,14 +20,16 @@ internal object AgentHostTools {
                 else HostOperations.get(context).describe(name)
     }
 
-    @JvmStatic @JvmOverloads fun invoke(context: Context, project: String, name: String, args: JSONObject, session: String? = null): Any? {
+    @JvmStatic @JvmOverloads fun invoke(context: Context, project: String, name: String, args: JSONObject, session: String? = null, receipt: String? = null): Any? {
         val contract = HostOperations.get(context).describe(name)
         var outcome = "ok"
         try {
             if (contract["delegatable"] != true) throw HostError("undeclared", context.getString(R.string.agent_err_delegate))
             val values = HostOperations.value(args) as Map<*, *>
             OperationSchema.arguments(contract, values)
-            val call = ProjectOperation(name, values)
+            val call = ProjectOperation(name, if (receipt == null) values else values.toMutableMap().apply {
+                put("_agentReceipt", receipt)
+            })
             val result = ProjectTools.invoke(context, project, call, session?.let { "agent:$it" })
             return OperationSchema.result(contract, result)
         } catch (failure: Exception) {

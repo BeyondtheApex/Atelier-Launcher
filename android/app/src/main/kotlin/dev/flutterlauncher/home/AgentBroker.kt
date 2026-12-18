@@ -12,13 +12,26 @@ internal class AgentBroker private constructor(private val context: Context) {
     private val workers = Executors.newFixedThreadPool(3) as ThreadPoolExecutor
     private val active = mutableMapOf<String, AgentTurn>()
     private val pendingDeletes = mutableSetOf<String>()
+    private var recoveryNeeded = true
+
+    private fun recoverPoints() {
+        if (!recoveryNeeded) return
+        for ((point, review) in store.pendingRestores()) {
+            val git = ProjectGit(context, point.project)
+            if (git.published(review)) store.finishRestore(point, true) else store.clearRestore(point)
+        }
+        recoveryNeeded = false
+    }
 
     @Synchronized fun call(project: String?, declarations: List<String>, operation: String, args: JSONObject,
                            runtime: String, desktopProfile: String?, nativePanel: Boolean): JSONObject {
+        recoverPoints()
         val owner = project.takeUnless { nativePanel }
         when {
             nativePanel && operation == "agent.catalog" -> return JSONObject().put("items", DartAgentTools.catalog(null))
             nativePanel && operation == "agent.importArchive" -> return AgentArchive.restore(context, store, models, args)
+            nativePanel && operation == "agent.points" -> return store.pointHistory(
+                args.optLong("before", Long.MAX_VALUE), args.optString("project"), args.optString("session"))
             operation == "agent.history" -> return store.history(owner, declarations, args.optLong("before", Long.MAX_VALUE))
         }
         val id = identifier(args, "session")
@@ -37,6 +50,10 @@ internal class AgentBroker private constructor(private val context: Context) {
         var session = store.session(owner, id)
         requireTools(declarations, session.tools, nativePanel, project)
         when {
+            nativePanel && operation in setOf("agent.savePoint", "agent.previewPoint", "agent.restorePoint", "agent.removePoint") ->
+                return checkpoint(session, operation, args)
+            nativePanel && operation in setOf("agent.undoPreview", "agent.undoConfirm") ->
+                return undo(session, args, operation == "agent.undoConfirm")
             operation == "agent.releaseTools" -> {
                 RunnerDartClient.cancel("agent:" + session.id)
                 return JSONObject()
@@ -53,6 +70,98 @@ internal class AgentBroker private constructor(private val context: Context) {
             operation != "agent.events" -> fail("unsupported", R.string.agent_err_operation)
         }
         return store.events(session, args.optLong("after"), args.optInt("limit", 40))
+    }
+
+    private fun checkpoint(session: AgentStore.Session, op: String, args: JSONObject): JSONObject {
+        fun stale(): Nothing = fail("revision_conflict", R.string.agent_undo_stale)
+        val save = op == "agent.savePoint"
+        val point = if (save) null else store.point(args.getString("point"))
+        if (point != null && point.session != session.id) stale()
+        val project = point?.project ?: args.getString("project")
+        if (project == ProfileStore.BUILTIN || session.projects.optString(project) != "edit")
+            fail("undeclared", R.string.agent_point_access)
+        if (session.id in active || session.turn.isEmpty() || save && session.state == "interrupted" ||
+            active.values.any { store.session(null, it.session.id).projects.optString(project) == "edit" })
+            fail("busy", R.string.agent_undo_busy)
+        if (op == "agent.removePoint") {
+            requireNotNull(point)
+            if (args.getLong("event") != point.event || args.getString("project") != project) stale()
+            // Invalidate the chat binding first. Cleanup must never break a live checkpoint.
+            store.removePoint(point)
+            val cleaned = try { ProjectGit(context, project).removeCheckpoint(point.point); true }
+                catch (_: Exception) { false }
+            return JSONObject().put("cleaned", cleaned)
+        }
+        if (args.getLong("last") != store.lastEvent(session.id)) stale()
+        val git = ProjectGit(context, project)
+        if (!git.exists) fail("workspace_missing", R.string.agent_point_repo)
+        val page = git.page(0)
+        if (point == null) {
+            val title = args.optString("title").trim().filterNot(Char::isISOControl).take(100)
+                .ifBlank { context.getString(R.string.agent_point) }
+            store.savePoint(session, project, git.checkpoint(page, title))
+            return JSONObject()
+        }
+        val saved = git.checkpoint(point.point)
+        val plan = git.checkpointPlan(page, saved)
+        val peers = store.affected(point)
+        val changed = plan.changed
+        if (op == "agent.previewPoint") {
+            val impact = store.pointImpact(point)
+            val delta = git.checkpointChanges(plan)
+            val result = JSONObject().put("point", saved.id).put("title", saved.title).put("project", project)
+                .put("snapshot", plan.snapshot).put("branch", plan.branch).put("last", store.lastEvent(session.id))
+                .put("crossed", plan.crossed).put("savedBranch", saved.branch).put("savedHead", saved.head)
+                .put("currentHead", page.info.head)
+                .put("turn", point.turn).put("rounds", impact.rounds).put("later", impact.points)
+                .put("untouched", org.json.JSONArray(impact.otherProjects.toList())).put("peers", if (changed) peers.size else 0)
+                .put("work", org.json.JSONArray(delta.first.map { it.file }))
+                .put("index", org.json.JSONArray(delta.second.map { it.file }))
+            if (result.toString().length > 64000) fail("too_large", R.string.agent_undo_large)
+            return result
+        }
+        if (!plan.matches(args.getString("branch"), args.getString("snapshot")) ||
+            changed && args.getInt("peers") != peers.size) stale()
+        if (changed) {
+            val review = git.restorePoint(page, plan, saved.title, context.getString(R.string.git_point_backup))
+            store.prepareRestore(point, review.id)
+            recoveryNeeded = true
+            try { git.publishForAgent(review) } finally { recoverPoints() }
+        } else store.finishRestore(point, false)
+        return JSONObject()
+    }
+
+    private fun undo(session: AgentStore.Session, args: JSONObject, confirm: Boolean): JSONObject {
+        if (session.id in active || session.state in setOf("queued", "running", "interrupted"))
+            fail("busy", R.string.agent_undo_busy)
+        val turn = identifier(args, "turn")
+        val range = store.undoRange(session.id, turn)
+        if (!range.complete) fail("undo_unavailable", R.string.agent_undo_incomplete)
+        if (range.patches.size > 1) fail("undo_unavailable", R.string.agent_undo_projects)
+        val project = range.patches.keys.singleOrNull().orEmpty()
+        if (confirm && (args.getLong("last") != range.last || args.getString("project") != project))
+            fail("revision_conflict", R.string.agent_undo_stale)
+        val result = if (project.isEmpty()) {
+            if (confirm && args.getString("token") != "chat") fail("revision_conflict", R.string.agent_undo_stale)
+            mapOf("actions" to emptyMap<String, String>(), "token" to "chat")
+        } else {
+            if (project == ProfileStore.BUILTIN || session.projects.optString(project) != "edit" ||
+                "changes.restore" !in session.tools) fail("undeclared", R.string.agent_undo_permission)
+            if (active.values.any { store.session(null, it.session.id).projects.optString(project) == "edit" })
+                fail("busy", R.string.agent_undo_busy)
+            val request = mutableMapOf<String, Any>("receipts" to range.patches.getValue(project))
+            if (confirm) request["token"] = args.getString("token")
+            DraftTransfer.invoke(context, project, ProjectOperation("changes.agentUndo", request))
+        }
+        if (confirm) {
+            val keep = if (args.optBoolean("edit")) range.original.map { it.id }.toSet() else emptySet()
+            store.rewind(session, turn, keep)
+            return JSONObject().put("count", (result["actions"] as Map<*, *>).size)
+        }
+        val preview = JSONObject(result).put("project", project).put("last", range.last)
+            .put("turn", turn).put("rounds", range.rounds).put("other", org.json.JSONArray(range.other))
+        if (preview.toString().length > 64000) fail("too_large", R.string.agent_undo_large)
+        return preview
     }
 
     private fun submit(project: String, owner: String?, allowed: List<String>, id: String, args: JSONObject,
@@ -87,13 +196,13 @@ internal class AgentBroker private constructor(private val context: Context) {
             session = store.session(owner, id)
             requireTools(allowed, session.tools, panel, project)
             if (resume && models.get(session.profile).binding() != session.binding) fail("profile_changed", R.string.agent_err_binding)
-            val image = args.optString("image")
-            if (image.isNotEmpty()) {
-                if (!models.get(session.profile).images) fail("attachment_denied", R.string.agent_vision)
-                if (!AgentImages.file(context, session.project, image).isFile) fail("attachment_missing", R.string.agent_image_expired)
+            val photos = AgentAttachments.read(args)
+            if (photos.isNotEmpty() && !models.get(session.profile).images) fail("attachment_denied", R.string.agent_vision)
+            for (photo in photos) {
+                if (!AgentImages.file(context, session.project, photo.id).isFile) fail("attachment_missing", R.string.agent_image_expired)
             }
             launch = if (resume) store.resume(session, nonce, task, runtime)
-                else store.begin(session, nonce, task, JSONObject(ordered).toString(), runtime, image, args.optString("background"))
+                else store.begin(session, nonce, task, JSONObject(ordered).toString(), runtime, photos)
             if (launch && active.size >= 6) fail("busy", R.string.agent_err_queue)
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
@@ -130,7 +239,7 @@ internal class AgentBroker private constructor(private val context: Context) {
     }
     private fun requireTools(allowed: List<String>, selected: List<String>, panel: Boolean, project: String?) {
         for (name in selected) {
-            if (panel && name in AgentHostTools.panelTools && name in allowed) continue
+            if (panel && (name in AgentHostTools.panelTools || name in GitAgentTools.names || name in AutomationTools.names) && name in allowed) continue
             if (DartAgentTools.provided(name)) {
                 val descriptor = DartAgentTools.descriptor(name)
                 if (!panel && (("agent.registerTool" !in allowed && name !in allowed) || !name.startsWith("dart:$project:") ||

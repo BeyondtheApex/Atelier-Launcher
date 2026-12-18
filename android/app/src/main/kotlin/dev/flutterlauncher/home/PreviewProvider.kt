@@ -21,7 +21,7 @@ open class PreviewProvider : ContentProvider() {
             val session = if (request.has("session")) request.getString("session") else null
             val closing = method == "debug.close"
             val owner = JitPreparationActivity.session
-            if (owner != null && method in setOf("preview.current", "preview.frameStats", "preview.reload", "preview.capture", "debug.connection", "debug.close")) {
+            if (owner != null && method in setOf("preview.current", "preview.frameStats", "preview.reload", "preview.reloadAssets", "preview.capture", "debug.connection", "debug.close")) {
                 if (owner.project.id() != project || session != null && owner.sessionId != session) throw unavailable()
                 if (owner.restartRequired && !closing) throw HostError("restart_required", "请重新打开预览")
                 val reply = when (method) {
@@ -34,6 +34,7 @@ open class PreviewProvider : ContentProvider() {
                         }
                     }
                     "preview.reload" -> control.reload(owner, request)
+                    "preview.reloadAssets" -> control.reloadAssets(owner, request)
                     "debug.connection", "debug.close" -> JSONObject(runnerDebug.call(requireNotNull(context),
                         this is SecondPreviewProvider, project, owner.sessionId, closing))
                     else -> control.status(owner, if (method == "preview.frameStats") request.getString("loadedRevision") else null)

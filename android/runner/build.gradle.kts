@@ -43,6 +43,12 @@ android {
 
 // Android assigns a same-UID process by manifest component. These declarations cost no
 // live processes until bound and leave all ordinary preview slots available.
+val automationAssets = tasks.register<Sync>("automationAssets") {
+    from(rootProject.file("../packages/launcher_sdk/lib/src/launcher_automation.dart"))
+    into(layout.buildDirectory.dir("generated/automation-assets"))
+}
+android.sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/automation-assets").get().asFile)
+tasks.named("preBuild").configure { dependsOn(automationAssets) }
 val experimentSlots = 64
 val slotsDir = layout.buildDirectory.dir("generated/experiment-slots")
 val generateExperimentSlots = tasks.register("generateExperimentSlots") {

@@ -58,6 +58,6 @@ class ModelProvider : ContentProvider() {
 
     companion object {
         @JvmField internal val URI: Uri = Uri.parse("content://dev.flutterlauncher.home.models")
-        private val peerOperations = setOf("agent.registerTool", "agent.unregisterTool", "disconnect")
+        private val peerOperations = setOf("automation.attach", "agent.registerTool", "agent.unregisterTool", "disconnect")
     }
 }

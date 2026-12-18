@@ -7,6 +7,7 @@ interface IExperimentRenderer {
     boolean ready();
     long pssKb();
     ParcelFileDescriptor capture();
+    ParcelFileDescriptor frame(String request);
     String applyDelta();
     void shutdown();
 }

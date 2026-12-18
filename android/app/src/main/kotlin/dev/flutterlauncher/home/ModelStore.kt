@@ -14,7 +14,7 @@ import java.util.UUID
 
 /** Management-owned model settings and resumable responses, excluded from Android backup. */
 internal class ModelStore(private val context: Context) : SQLiteOpenHelper(context,
-    File(context.noBackupFilesDir, "model-profiles.sqlite").path, null, 2), java.io.Closeable {
+    File(context.noBackupFilesDir, "model-profiles.sqlite").path, null, 3), java.io.Closeable {
     init { setWriteAheadLoggingEnabled(true) }
 
     @JvmRecord
@@ -33,9 +33,22 @@ internal class ModelStore(private val context: Context) : SQLiteOpenHelper(conte
 
     override fun onConfigure(db: SQLiteDatabase) = db.setForeignKeyConstraintsEnabled(true)
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        check(oldVersion == 1 && newVersion == 2) { "Unknown model store version" }
-        addBudget(db)
+        if (oldVersion < 2) addBudget(db)
+        if (oldVersion < 3) addDefaultModel(db)
     }
+
+    private fun addDefaultModel(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE agent_default(slot INTEGER PRIMARY KEY CHECK(slot=1), profile TEXT NOT NULL)")
+    }
+
+    fun defaultModel(): String? = readableDatabase.rawQuery("SELECT profile FROM agent_default", null).use {
+        if (it.moveToFirst()) it.getString(0) else null
+    }
+
+    fun setDefaultModel(id: String) {
+        writableDatabase.execSQL("INSERT OR REPLACE INTO agent_default(slot,profile) VALUES(1,?)", arrayOf(id))
+    }
+
     private fun addBudget(db: SQLiteDatabase) {
         db.execSQL("ALTER TABLE profiles ADD COLUMN contextLength INTEGER NOT NULL DEFAULT " + ContextBudget.DEFAULT_WINDOW)
         db.execSQL("ALTER TABLE profiles ADD COLUMN maxOutputTokens INTEGER NOT NULL DEFAULT " + ContextBudget.DEFAULT_OUTPUT)
@@ -45,6 +58,7 @@ internal class ModelStore(private val context: Context) : SQLiteOpenHelper(conte
             streaming INTEGER NOT NULL,tools INTEGER NOT NULL,source INTEGER NOT NULL,logs INTEGER NOT NULL,
             images INTEGER NOT NULL,secret BLOB NOT NULL,protocol TEXT NOT NULL)""")
         addBudget(db)
+        addDefaultModel(db)
         db.execSQL("""CREATE TABLE jobs(id INTEGER PRIMARY KEY,project TEXT NOT NULL,request TEXT NOT NULL,digest TEXT NOT NULL,
             endpoint TEXT NOT NULL,model TEXT NOT NULL,summary TEXT NOT NULL,created INTEGER NOT NULL,state TEXT NOT NULL,
             error TEXT,usage TEXT,UNIQUE(project,request))""")

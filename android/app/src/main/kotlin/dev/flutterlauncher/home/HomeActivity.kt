@@ -246,7 +246,15 @@ class HomeActivity : FlutterFragmentActivity(), FlutterUiDisplayListener {
     private val playback by lazy { DesktopPlayback(this) }
     private var layerBridge: dev.flutterlauncher.contract.LayerBridge? = null
 
+    private var automation: AutomationBinding? = null
     override fun configureFlutterEngine(engine: FlutterEngine) {
+        run {
+            val binding = AutomationBinding(applicationContext, projectId(), runtimeLifecycle.session(), "desktop", "launcher")
+            automation = binding
+            dev.flutterlauncher.contract.AutomationEndpoint(engine.dartExecutor.binaryMessenger, android.os.Process.myUid()) {
+                binding.attach(it, android.os.Process.myUid())
+            }
+        }
         layerBridge = dev.flutterlauncher.contract.LayerBridge(this, engine.dartExecutor.binaryMessenger, "live", "launcher", projectId()) {
             mapOf("visible" to resumed, "width" to window.decorView.width, "height" to window.decorView.height)
         }
@@ -632,6 +640,8 @@ class HomeActivity : FlutterFragmentActivity(), FlutterUiDisplayListener {
     }
 
     override fun cleanUpFlutterEngine(engine: FlutterEngine) {
+        automation?.close()
+        automation = null
         folioHealth?.close()
         folioHealth = null
         layerBridge?.close()

@@ -23,7 +23,7 @@
     <string name="workspace_source">Project files</string>
     <string name="workspace_builds">Build artifacts</string>
     <string name="workspace_other">Other data</string>
-    <string name="workspace_source_note">Workspace source and project assets</string>
+    <string name="workspace_source_note">Source, assets, images and recorded videos</string>
     <string name="workspace_builds_note">Build records and compiler output</string>
     <string name="workspace_libraries_note">Installed application and runtime libraries</string>
     <string name="workspace_cache_note">Compiler kernels and temporary files</string>
@@ -222,7 +222,6 @@
     <string name="studio_export_records">Export all records</string>
     <string name="studio_diagnostic_details">Diagnostic details</string>
     <string name="studio_undeclared_operation">The project did not declare %1$s</string>
-    <string name="studio_edit_preview_profile">Edit preview settings</string>
     <string name="studio_preview_end_note">End this session and discard its unapplied draft settings?</string>
     <string name="studio_disk_sample">Allocated %1$s · Sampled %2$s</string>
 
@@ -238,8 +237,8 @@
     <string name="resource_exact_bytes">%1$d B</string>
     <string name="icon_database_detail">Inside the database · Custom icons</string>
     <string name="database_files_note">Database files, journals and shared memory</string>
-    <string name="resource_home_file_size">Main app files · %1$s logical</string>
-    <string name="resource_scan_basis">Main app allocated: %1$d B · File contents: %2$d B. Each device and inode pair is counted once. Runner storage is reported separately in this sample.</string>
+    <string name="resource_home_file_size">Main app and workspace · %1$s in files</string>
+    <string name="resource_scan_basis">Main app and workspace allocated %1$d B · File contents %2$d B. Hard links count once. The runner workspace below is included. Other runner storage is separate.</string>
     <string name="resource_exact_sizes">File contents %1$d B · Allocated %2$d B · Entries: %3$d</string>
     <string name="debug_local_address">Local IPv4 address</string>
     <string name="debug_this_device">Loopback</string>
@@ -281,4 +280,5 @@
     <string name="workspace_previous">Previous versions</string>
     <string name="workspace_exit">Press back again to return to the desktop</string>
     <string name="workspace_hold_exit">Hold to return to the desktop</string>
+    <string name="render_incomplete">Workspace unavailable. Only main app storage is included.</string>
 </resources>

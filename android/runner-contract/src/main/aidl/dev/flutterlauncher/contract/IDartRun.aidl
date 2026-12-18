@@ -8,5 +8,6 @@ interface IDartRun {
     void cancel();
     boolean finished();
     ParcelFileDescriptor capture();
+    ParcelFileDescriptor frame(String request);
     String reload(@nullable String source);
 }

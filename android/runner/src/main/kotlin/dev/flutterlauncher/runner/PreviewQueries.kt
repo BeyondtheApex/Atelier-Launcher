@@ -75,6 +75,12 @@ internal fun installPreviewQueries(cache: java.io.File, messenger: BinaryMesseng
             }
         }
     }
+    dev.flutterlauncher.contract.AutomationEndpoint(messenger, hostUid) { endpoint ->
+        kotlin.concurrent.thread(name = "preview-automation", isDaemon = true) {
+            runCatching { peer.bindTool(IRunner.PROTOCOL_VERSION, true, "@automation", endpoint) }
+                .onFailure { android.util.Log.w("PreviewAutomation", "Registration failed", it) }
+        }
+    }
     val tool = RendererTool(messenger, hostUid)
     val channel = MethodChannel(messenger, "dev.flutterlauncher/host", StandardMethodCodec.INSTANCE,
         messenger.makeBackgroundTaskQueue())
@@ -159,7 +165,7 @@ internal fun installPreviewQueries(cache: java.io.File, messenger: BinaryMesseng
                     require(arguments.length <= 160000)
                     peer.storage(IRunner.PROTOCOL_VERSION, call.method, arguments)
                 }
-                "dart.capture", "dart.reload", "dart.list", "dart.start", "dart.read", "dart.input", "dart.cancel" -> {
+                "dart.capture", "dart.media", "dart.reload", "dart.list", "dart.start", "dart.read", "dart.input", "dart.cancel" -> {
                     val arguments = org.json.JSONObject(args).toString()
                     require(arguments.length <= 160000)
                     peer.dartCommand(IRunner.PROTOCOL_VERSION, call.method, arguments)

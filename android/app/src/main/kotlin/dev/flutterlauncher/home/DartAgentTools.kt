@@ -34,7 +34,8 @@ internal object DartAgentTools {
         }
         val name = args.getString("name")
         if (!name.matches(Regex("[a-zA-Z][a-zA-Z0-9_]{0,47}"))) throw error(context, "invalid_argument", R.string.studio_tool_name)
-        val id = "dart:" + project + ":" + engine + ":" + name
+        val automation = operation == "automation.attach"
+        val id = if (automation) "ui:$project:$engine" else "dart:$project:$engine:$name"
         if (operation == "agent.unregisterTool") drop(context, id) else {
             val old = providers[id]
             val version = args.getString("version")
@@ -47,7 +48,11 @@ internal object DartAgentTools {
                 throw error(context, "request_conflict", R.string.studio_tool_version)
             if (old == null && providers.size >= 128) throw error(context, "busy", R.string.studio_tool_capacity)
             val descriptor = JSONObject().put("id", id).put("name", name).put("project", project).put("provider", engine)
-                .put("version", version).put("description", args.optString("description")).put("parameters", parameters).put("returns", returns)
+                .put("version", version).put("description", args.optString("description"))
+                .apply {
+                    if (automation) put("mode", args.getString("mode")).put("target", args.getString("target"))
+                    else if (args.has("session")) put("session", args.getString("session"))
+                }.put("parameters", parameters).put("returns", returns)
             if (owner == null) {
                 val death = IBinder.DeathRecipient { disconnect(context, engine, binder) }
                 binder.linkToDeath(death, 0)
@@ -74,11 +79,39 @@ internal object DartAgentTools {
     }
 
     @JvmStatic fun catalog(project: String?): JSONArray = synchronized(lock) {
-        JSONArray(providers.values.filter { project == null || it.project == project }.map { it.descriptor })
+        JSONArray(providers.values.filter { provided(it.descriptor.getString("id")) && (project == null || it.project == project) }.map { it.descriptor })
     }
-    @JvmStatic fun descriptor(id: String): JSONObject? = synchronized(lock) { providers[id]?.descriptor }
+    @JvmStatic fun descriptor(id: String): JSONObject? = synchronized(lock) { if (provided(id)) providers[id]?.descriptor else null }
+
+    fun targets(project: String): List<JSONObject> = synchronized(lock) {
+        providers.values.filter { it.project == project && it.descriptor.getString("id").startsWith("ui:") }.map { it.descriptor }
+    }
 
     @JvmStatic fun invoke(context: Context, project: String, id: String, version: String, args: JSONObject, callId: String, cancelled: BooleanSupplier): JSONObject {
+        if (!provided(id)) throw error(context, "undeclared", R.string.studio_tool_scope)
+        return request(context, project, id, version, args, callId, cancelled, 90000)
+    }
+
+    fun frame(project: String, engine: String, request: JSONObject): ParcelFileDescriptor {
+        val peer = synchronized(lock) { providers["ui:$project:$engine"]?.peer }
+            ?: throw HostError("preview_unavailable", "Target closed")
+        val pipe = ParcelFileDescriptor.createReliablePipe()
+        try {
+            peer.frame(request.toString(), pipe[1])
+            if (peer.asBinder() !is Binder) pipe[1].close()
+            return pipe[0]
+        } catch (e: Exception) {
+            pipe.forEach { it.close() }
+            throw e
+        }
+    }
+
+    fun control(context: Context, project: String, engine: String, args: JSONObject, cancelled: BooleanSupplier) =
+        request(context, project, "ui:$project:$engine", "1", args, java.util.UUID.randomUUID().toString(), cancelled, 20000)
+
+    private fun request(context: Context, project: String, id: String, version: String, args: JSONObject,
+                        callId: String, cancelled: BooleanSupplier, timeout: Long): JSONObject {
+        if (cancelled.asBoolean) throw error(context, "cancelled", R.string.studio_tool_cancelled)
         val future = CompletableFuture<JSONObject>()
         val provider = synchronized(lock) {
             val p = providers[id] ?: throw error(context, "tool_offline", R.string.agent_offline)
@@ -102,7 +135,7 @@ internal object DartAgentTools {
                 }
             }
             provider.peer.invoke(callId, provider.descriptor.getString("name"), version, args.toString(), reply)
-            val deadline = SystemClock.elapsedRealtime() + 90000
+            val deadline = SystemClock.elapsedRealtime() + timeout
             while (true) {
                 if (cancelled.asBoolean) throw error(context, "cancelled", R.string.studio_tool_cancelled)
                 if (SystemClock.elapsedRealtime() >= deadline) throw error(context, "tool_timeout", R.string.studio_tool_timeout)

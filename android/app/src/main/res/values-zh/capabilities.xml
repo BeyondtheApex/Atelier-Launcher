@@ -1,5 +1,6 @@
 <resources>
     <string-array name="capability_descriptions">
+        <item>"dart.media\t保存透明渲染图片和固定步长视频。"</item>
         <item>"dart.capture\t截取指定实验的 Flutter 画面。"</item>
         <item>"dart.reload\t热重载指定实验的入口。"</item>
         <item>"dart.list\t列出我的 Dart 后台进程和会话容量。"</item>

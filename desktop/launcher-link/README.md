@@ -41,6 +41,28 @@ The computer cannot select the phone's default desktop, activate builds or roll 
    quitting the tray also unmounts workspaces. The phone supports four active transfers.
    On `workspace_expired`, reopen the mount and read the current files before editing.
 
+## Git on the phone
+
+The MCP client discovers Git tools from the connected phone. Refresh the tool list
+after updating the phone. A shared project uses the same draft and Git index as the
+phone's version management screen. Save any edits before reading status.
+
+1. Select a shared project or pass `projectId`. Call `git.status`. If it returns
+   `repository_missing`, use `git.init` to enable version control on `main`.
+2. Use `git.diff` with a project-relative `path` and `staged` set to false or true.
+   For long results use `nextOffset` as the next `offset`.
+3. Pass the latest `snapshot` and an explicit `paths` array to `git.stage` or
+   `git.unstage`. Review the staged changes before calling `git.commit` with the
+   current `snapshot` and a `message`. A commit includes all staged paths.
+4. Configure the active remote and credentials on the phone. Pass both `snapshot`
+   and `target` from fresh status to `git.fetch`, `git.pull` or `git.push`.
+   Pull requires a clean draft. Inspect conflicts with `git.conflict` using `target`,
+   `path` and `side` (base, ours or theirs). Use `git.resolve` with both tokens
+   and one resolution per conflicting path. Review permission changes on the phone.
+
+Refresh status after an interrupted operation or a revision conflict before retrying.
+The mount exposes the working files only. Git operations run on the phone.
+
 ## Shared Dart sources
 
 Use `packages.createShared` with a Dart package `name` to create and link it to the

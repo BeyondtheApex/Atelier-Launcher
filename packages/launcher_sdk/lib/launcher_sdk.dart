@@ -25,6 +25,7 @@ export 'src/projects.dart';
 export 'src/models.dart';
 export 'src/agent.dart';
 export 'src/dart_run.dart';
+export 'src/launcher_automation.dart' show LauncherRenderClock;
 export 'src/system_widgets.dart';
 
 /// The built-in shell's adapter for Android host operations.

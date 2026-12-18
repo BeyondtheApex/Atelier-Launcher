@@ -35,20 +35,26 @@ abstract class RunnerPreviewWindow : FragmentActivity(), ExclusiveAppComponent<A
     private val aot get() = this is RunnerAotWindow || this is SecondRunnerAotWindow
     private val second get() = this is SecondRunnerJitWindow || this is SecondRunnerAotWindow
     private var engine: FlutterEngine? = null
+    private var engineJni: FlutterJNI? = null
     private var interaction = PreviewInteraction()
     private var view: FlutterView? = null
     internal var composition: PreviewComposition? = null
     private var previewQueries: dev.flutterlauncher.contract.IPreviewQueries? = null
     private var runtimeEvents: dev.flutterlauncher.contract.RuntimeLifecycle? = null
-    private var windowVisible = false
-    private var windowResumed = false
+    private var surfaceRunning = false
     private fun updateRuntime() {
-        runtimeEvents?.update(windowVisible, windowResumed, engine?.renderer?.isDisplayingFlutterUi == true)
+        runtimeEvents?.update(surfaceRunning, surfaceRunning, engine?.renderer?.isDisplayingFlutterUi == true)
     }
     private var debug: RunnerVmSession? = null
     private var metrics: WindowFrameMetrics? = null
     private var sensors: RunnerSensors? = null
-    internal fun surfaceActive(value: Boolean) { sensors?.resumed(value) }
+    internal fun surfaceActive(value: Boolean) {
+        if (surfaceRunning == value) return
+        surfaceRunning = value
+        sensors?.resumed(value)
+        streams.forEach { it.setResumed(value) }
+        updateRuntime()
+    }
     private var streams = emptyList<PreviewEventStream>()
     private var windowProvider: android.content.ContentProviderClient? = null
     private val exitGuard = PreviewExitGuard(this)
@@ -107,6 +113,7 @@ abstract class RunnerPreviewWindow : FragmentActivity(), ExclusiveAppComponent<A
                 check(retained.project == project && retained.session == session)
                 val runtime = retained.runtime
                 engine = runtime
+                engineJni = retained.jni
                 previewQueries = retained.previewQueries
                 runtimeEvents = retained.runtimeEvents
                 metrics = retained.metrics
@@ -121,7 +128,7 @@ abstract class RunnerPreviewWindow : FragmentActivity(), ExclusiveAppComponent<A
                 if (!aot && debug == null) attachDebug(project, session, socket, SystemClock.elapsedRealtime() + 30000)
                 return
             }
-            installRunnerEngine(this, assets, artifact, socket, aot)
+            installRunnerEngine(this, assets, artifact, socket, aot) { engineJni = it }
             val runtime = FlutterEngine(applicationContext, emptyArray(), false)
             engine = runtime
             registerRunnerPlugins(runtime)
@@ -178,7 +185,7 @@ abstract class RunnerPreviewWindow : FragmentActivity(), ExclusiveAppComponent<A
             runtime.navigationChannel.setInitialRoute("/")
             runtime.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint(
                 FlutterInjector.instance().flutterLoader().findAppBundlePath(), requireNotNull(intent.getStringExtra("dartEntry"))))
-            if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) runtime.lifecycleChannel.appIsResumed()
+            if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) composition?.active(true)
             if (!aot) attachDebug(project, session, socket, SystemClock.elapsedRealtime() + 30000)
         } catch (error: Exception) {
             android.util.Log.e("RunnerJitWindow", "Cannot start preview", error)
@@ -188,11 +195,17 @@ abstract class RunnerPreviewWindow : FragmentActivity(), ExclusiveAppComponent<A
 
     private fun attachView(runtime: FlutterEngine) {
         interaction.window = this
-        val screen = FlutterView(this, FlutterTextureView(this).apply { isOpaque = false })
+        val local = FlutterTextureView(this).apply { isOpaque = false }
+        val screen = object : FlutterView(this, local) {
+            override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+                if (composition?.acceptsInput == false) return false
+                return super.dispatchTouchEvent(event)
+            }
+        }
         view = screen
         current = this
         setContentView(screen)
-        composition = PreviewComposition(this, screen, runtime)
+        composition = PreviewComposition(this, screen, runtime, local)
         @Suppress("DEPRECATION")
         val tools = intent.getParcelableExtra<android.app.PendingIntent>("tools")
         if (tools?.creatorPackage == RunnerPeer.HOME) {
@@ -204,7 +217,7 @@ abstract class RunnerPreviewWindow : FragmentActivity(), ExclusiveAppComponent<A
 
     private fun backFromPreview() {
         val runtime = engine
-        if (runtime == null || !runtime.renderer.isDisplayingFlutterUi) {
+        if (runtime == null || composition?.acceptsInput == false || !runtime.renderer.isDisplayingFlutterUi) {
             exitGuard.back(::finish)
             return
         }
@@ -251,7 +264,7 @@ abstract class RunnerPreviewWindow : FragmentActivity(), ExclusiveAppComponent<A
         override fun onFlutterUiNoLongerDisplayed() = updateRuntime()
     }
 
-    private data class Retained(val project: String, val session: String, val runtime: FlutterEngine,
+    private data class Retained(val project: String, val session: String, val runtime: FlutterEngine, val jni: FlutterJNI?,
                                 val metrics: WindowFrameMetrics, val debug: RunnerVmSession?,
                                 val streams: List<PreviewEventStream>, val interaction: PreviewInteraction, val sensors: RunnerSensors?,
                                 val runtimeEvents: dev.flutterlauncher.contract.RuntimeLifecycle?,
@@ -261,13 +274,13 @@ abstract class RunnerPreviewWindow : FragmentActivity(), ExclusiveAppComponent<A
     override fun onRetainCustomNonConfigurationInstance(): Any? {
         val runtime = engine ?: return null
         return Retained(requireNotNull(intent.getStringExtra("project")), requireNotNull(intent.getStringExtra("session")),
-            runtime, requireNotNull(metrics), debug, streams, interaction, sensors, runtimeEvents, previewQueries)
+            runtime, engineJni, requireNotNull(metrics), debug, streams, interaction, sensors, runtimeEvents, previewQueries)
     }
 
     private fun attachDebug(project: String, session: String, socket: File, deadline: Long) {
         val uri = FlutterJNI.getVMServiceUri()
         if (engine == null) return
-        if (uri != null) debug = RunnerVmSession(project, session, socket, uri, metrics)
+        if (uri != null) debug = RunnerVmSession(project, session, socket, uri, metrics, engineJni)
         else if (SystemClock.elapsedRealtime() < deadline && !isFinishing) main.postDelayed({
             attachDebug(project, session, socket, deadline)
         }, 100)
@@ -300,49 +313,27 @@ abstract class RunnerPreviewWindow : FragmentActivity(), ExclusiveAppComponent<A
         engine?.activityControlSurface?.onUserLeaveHint()
     }
 
-    override fun onStart() {
-        super.onStart()
-        windowVisible = true
-        updateRuntime()
-    }
     override fun onResume() {
         super.onResume()
-        windowResumed = true
-        updateRuntime()
         metrics?.returning()
-        if (composition == null) sensors?.resumed(true)
-        streams.forEach { it.setResumed(true) }
-        engine?.lifecycleChannel?.appIsResumed()
         composition?.active(true)
     }
     override fun onPause() {
         try { previewQueries?.pauseHaptics(dev.flutterlauncher.contract.IRunner.PROTOCOL_VERSION) } catch (_: android.os.RemoteException) { }
         pendingBack = null
         exitGuard.reset()
-        windowResumed = false
-        updateRuntime()
         metrics?.paused()
-        if (!openingOverlay) pauseSubscriptions()
-        engine?.lifecycleChannel?.appIsInactive()
+        if (!openingOverlay) composition?.active(false)
         super.onPause()
     }
-    private fun pauseSubscriptions() {
-        if (composition == null) sensors?.resumed(false)
-        streams.forEach { it.setResumed(false) }
-    }
-
     override fun onStop() {
-        if (openingOverlay) pauseSubscriptions()
-        windowVisible = false
-        updateRuntime()
-        engine?.lifecycleChannel?.appIsPaused()
         composition?.active(false)
         super.onStop()
     }
     override fun onWindowFocusChanged(focused: Boolean) {
         super.onWindowFocusChanged(focused)
         if (focused) openingOverlay = false
-        engine?.lifecycleChannel?.let { if (focused) it.aWindowIsFocused() else it.noWindowsAreFocused() }
+        composition?.focus(focused)
     }
     override fun onDestroy() {
         if (current === this) current = null

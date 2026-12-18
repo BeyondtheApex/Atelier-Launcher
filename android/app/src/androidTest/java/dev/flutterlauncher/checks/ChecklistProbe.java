@@ -40,6 +40,7 @@ public final class ChecklistProbe extends Instrumentation {
                 reply.finish("{\"result\":\"pong\"}");
             }
             public void cancel(String id) {}
+            public void frame(String request, android.os.ParcelFileDescriptor output) {}
         };
         var spec=json("name","echo","version","1","description","Return pong",
                 "parameters",json("type","object"),"returns",json("type","string"));

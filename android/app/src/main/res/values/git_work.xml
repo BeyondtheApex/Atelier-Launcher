@@ -1,0 +1,34 @@
+<resources>
+    <string name="git_staged_count">%1$d staged</string>
+    <string name="git_collapse">Collapse</string>
+    <string name="git_staged">Staged</string>
+    <string name="git_working">Unstaged</string>
+    <string name="git_stage_all">Stage all</string>
+    <string name="git_unstage_all">Unstage all</string>
+    <string name="git_flat">Show list</string>
+    <string name="git_tree_view">Show file tree</string>
+    <string name="git_options">More actions</string>
+    <string name="git_stash">Stash changes</string>
+    <string name="git_restore">Restore unstaged changes</string>
+    <string name="git_restore_file">Restore file</string>
+    <string name="git_shelves">Stashes</string>
+    <string name="git_apply">Apply</string>
+    <string name="git_drop">Drop</string>
+    <string name="git_stash_note">Save staged and unstaged changes including new files, then return to the last commit after review.</string>
+    <string name="git_restore_note">Discard unstaged edits and remove unstaged new files. Keep the staged versions.</string>
+    <string name="git_apply_note">Restore files and staging while keeping the stash.</string>
+    <string name="git_drop_note">Permanently delete this stash.</string>
+    <string name="git_clean_first">Commit or stash local changes first.</string>
+    <string name="git_stash_conflict">The stash conflicts with this version. Both were preserved.</string>
+    <string name="git_outgoing">Outgoing</string>
+    <string name="git_incoming">Incoming</string>
+    <string name="git_login">Sign-in</string>
+    <string name="git_conflicts">Resolve conflicts</string>
+    <string name="git_resolved">Resolved</string>
+    <string name="git_choose">Choose what to keep</string>
+    <string name="git_merge">Review merge</string>
+    <string name="git_ours">Keep local</string>
+    <string name="git_theirs">Keep remote</string>
+    <string name="git_base">Common base</string>
+    <string name="git_custom">Edit merged file</string>
+</resources>

@@ -45,7 +45,9 @@ internal class RunnerCompiler(private val context: Context) {
         if (aot) frontend.addAll(listOf("--aot", "--tfa", "--target-os=android", "-Ddart.vm.product=true"))
         else frontend.add("--enable-asserts")
         frontend.add("--output-dill=$kernel")
-        frontend.add(main.toUri().toASCIIString())
+        val entry = automationEntry(context, stage, main.toUri().toASCIIString(),
+            dev.flutterlauncher.home.WorkspaceManifest.read(root).targets)
+        frontend.add(entry.toUri().toASCIIString())
         stream.run(IRunner.FRONTEND, tools, frontend, stage, stage)
         val artifact = if (aot) {
             val lib = stage.resolve("libapp.so")

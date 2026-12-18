@@ -1,0 +1,62 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:search_home/app_directory.dart';
+import 'package:search_home/folio/home.dart';
+import 'package:search_home/folio/motion.dart';
+
+import '../launcher_automation.dart' show LauncherRenderClock;
+
+void main() {
+  debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+  runApp(
+    const Directionality(
+      textDirection: TextDirection.ltr,
+      child: FittedBox(
+        fit: BoxFit.contain,
+        child: RepaintBoundary(
+          key: ValueKey('folio'),
+          child: SizedBox(
+            width: 360,
+            height: 780,
+            child: MediaQuery(
+              data: MediaQueryData(size: Size(360, 780), devicePixelRatio: 2),
+              child: AppDirectory(child: FolioHome()),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  Motion? motion;
+  void visit(Element e) {
+    if (e is StatefulElement &&
+        e.state.runtimeType.toString() == '_HomeState') {
+      motion = (e.state as dynamic).m as Motion;
+    }
+    if (motion == null) e.visitChildren(visit);
+  }
+
+  LauncherRenderClock.callback = (frame, time) {
+    if (motion == null)
+      WidgetsBinding.instance.rootElement!.visitChildren(visit);
+    final m = motion!;
+    final t = time.inMicroseconds / 1000000;
+    double ease(double a, double b) {
+      final x = ((t - a) / (b - a)).clamp(0.0, 1.0);
+      return x * x * x * (10 + x * (-15 + 6 * x));
+    }
+
+    m.tilt.value = Offset(.42 * math.sin(t * 1.5), .32 * math.cos(t * 1.1));
+    final a = ease(1.15, 2.2) - ease(3.6, 4.55);
+    final b = ease(5.1, 6.1) - ease(7.2, 8.25);
+    if (a > 0) {
+      m.jump(PageId.today, a);
+    } else if (b > 0) {
+      m.jump(PageId.edition, b);
+    } else {
+      m.jump(PageId.home, 0);
+    }
+  };
+}

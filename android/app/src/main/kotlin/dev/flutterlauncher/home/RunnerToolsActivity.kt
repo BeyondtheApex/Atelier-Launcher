@@ -10,11 +10,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import androidx.activity.compose.setContent
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.ui.res.stringResource
 
 /** The runner can present only the tools menu for the session the user launched. */
@@ -54,7 +51,8 @@ open class RunnerToolsActivity : PreviewToolsHost() {
     }) { sources = it }
 
     private fun chooseDocument(name: String) = perform({
-        RunnerSourceClient.fileRevision(this, owner.project.id(), name) to control.status(owner, null).getString("loadedRevision")
+        DraftTransfer(this, owner.project.id()).metadata("project.fileRevision", mapOf("path" to name))
+            .getString("revision") to control.status(owner, null).getString("loadedRevision")
     }) { (revision, generation) ->
         target = name
         expected = revision
@@ -71,12 +69,9 @@ open class RunnerToolsActivity : PreviewToolsHost() {
         if (uri == null || !::owner.isInitialized) return
         perform({
             val input = contentResolver.openInputStream(uri) ?: throw IOException(getString(R.string.ui_could_not_open_source_file))
-            val text = input.use { stream ->
-                ImportedFile.read(stream, cacheDir.toPath(), WorkspaceFiles.MAX_BYTES.toLong()).use {
-                    WorkspaceFiles.decode(Files.readAllBytes(it.stage))
-                }
+            val result = input.use { stream ->
+                control.replaceFile(owner, name, revision, generation, stream)
             }
-            val result = control.replaceSource(owner, name, revision, generation, text)
             if (!result.getBoolean("reassembled")) throw IOException(result.getString("warning"))
         }) {
             android.widget.Toast.makeText(this, R.string.ui_hot_reload_complete, android.widget.Toast.LENGTH_SHORT).show()

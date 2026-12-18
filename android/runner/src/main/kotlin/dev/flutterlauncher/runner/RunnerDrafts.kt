@@ -122,10 +122,21 @@ internal class RunnerDrafts(private val context: Context) {
     }
 
     fun change(id: String, method: String, arguments: ParcelFileDescriptor): JSONObject {
-        require(method in setOf("files.applyPatch", "files.diff", "changes.list", "changes.checkpoint", "changes.restore", "packages.checkout",
+        if (method == "files.import") {
+            require(arguments.statSize in 1L..(IRunner.MAX_AOT_BYTES.toLong() + 4096))
+            return java.io.DataInputStream(ParcelFileDescriptor.AutoCloseInputStream(arguments.dup()).buffered()).use { input ->
+                val name = input.readUTF()
+                val expected = input.readUTF()
+                ProjectWorkspace.exclusive(context, id) { locked ->
+                    val history = workspace(id, locked.files.root).history
+                    JSONObject().put("value", JSONObject(history.replaceFile(name, expected, input)))
+                }
+            }
+        }
+        require(method in setOf("changes.agentUndo", "files.applyPatch", "files.diff", "changes.list", "changes.checkpoint", "changes.restore", "packages.checkout",
             "packages.shared", "packages.createShared", "packages.removeShared", "packages.prepareLinks", "packages.pruneLinks", "workspace.replaceFile",
             "packages.publishLocal", "packages.applyResolution", "project.summary", "project.capabilities",
-            "project.nativeIssues", "project.sourceFiles", "project.attachment", "project.revision"))
+            "project.nativeIssues", "project.fileRevision", "project.sourceFiles", "project.attachment", "project.revision", "project.renders"))
         require(arguments.statSize in 2L..(96L * 1024 * 1024 + 65536))
         val bytes = ByteArray(arguments.statSize.toInt())
         java.io.DataInputStream(ParcelFileDescriptor.AutoCloseInputStream(arguments.dup())).use { it.readFully(bytes) }
@@ -170,15 +181,21 @@ internal class RunnerDrafts(private val context: Context) {
                 }
                 "project.nativeIssues" -> return@exclusive value(JSONObject().put("issues",
                     org.json.JSONArray(RunnerProjectInputs.issues(context, root, WorkspaceManifest.read(root).name))))
+                "project.fileRevision" -> return@exclusive value(JSONObject().put("revision",
+                    project.history.fileRevision(args["path"] as String)))
                 "project.sourceFiles" -> {
                     val names = org.json.JSONArray()
                     SharedSources.walk(root).use { paths ->
-                        paths.filter { Files.isRegularFile(it, java.nio.file.LinkOption.NOFOLLOW_LINKS) &&
-                            SharedSources.editableDart(root.relativize(it).toString()) }
-                            .sorted().forEach { names.put(root.relativize(it).toString()) }
+                        paths.filter { it != root }.forEach { path ->
+                            val name = root.relativize(path).toString()
+                            if (SharedSources.directory(root, path)) names.put("$name/")
+                            else if (Files.isRegularFile(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) names.put(name)
+                        }
                     }
                     return@exclusive value(JSONObject().put("paths", names))
                 }
+                "project.renders" -> return@exclusive value(dev.flutterlauncher.home.RenderFiles.list(root)
+                    .put("generation", root.fileName.toString()))
                 "project.attachment" -> {
                     val path = project.files.resolve(args["path"] as String, false)
                     val bytes = WorkspaceFiles.bytes(path) ?: throw HostError("attachment_missing", "项目文件不存在")

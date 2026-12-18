@@ -251,32 +251,36 @@ open class FlutterWallpaperService : WallpaperService() {
             visibility(isVisible)
         }
 
-        private fun state() = mapOf("visible" to (attached && isVisible), "preview" to isPreview,
-            "width" to width, "height" to height, "density" to resources.displayMetrics.density,
-            "displayId" to if (Build.VERSION.SDK_INT >= 30) displayContext?.display?.displayId ?: 0 else 0)
+        private fun surfaceState(requested: Boolean = isVisible) = dev.flutterlauncher.contract.WallpaperSurface(
+            attached && surfaceHolder.surface.isValid, requested, width, height, resources.displayMetrics.density,
+            if (Build.VERSION.SDK_INT >= 30) displayContext?.display?.displayId ?: 0 else 0, isPreview)
+        private fun state() = surfaceState().state()
+
         private fun visibility(visible: Boolean) {
-            sensors?.setResumed(visible && attached)
+            val surface = surfaceState(visible)
+            sensors?.setResumed(surface.visible)
             val lifecycle = runtime?.lifecycleChannel ?: return
             android.util.Log.i("FlutterPaper", "visible=$visible attached=$attached")
             main.removeCallbacks(watchdog)
-            if (visible && attached) {
+            if (surface.visible) {
                 if (!appliedWithGrant) syncPrimary()
                 lifecycle.aWindowIsFocused()
                 lifecycle.appIsResumed()
                 if (!confirmed) main.postDelayed(watchdog, 15000)
             } else lifecycle.appIsPaused()
-            channel?.invokeMethod("state", state())
+            channel?.invokeMethod("state", surface.state())
         }
         override fun onVisibilityChanged(visible: Boolean) { visibility(visible) }
         override fun onSurfaceDestroyed(holder: SurfaceHolder) {
             if (attached) runtime?.renderer?.stopRenderingToSurface()
             attached = false
             width = 0
+            height = 0
             visibility(false)
             super.onSurfaceDestroyed(holder)
         }
         override fun onTouchEvent(event: MotionEvent) {
-            if (attached && isVisible) channel?.invokeMethod("touch", mapOf("action" to event.actionMasked, "x" to event.x, "y" to event.y,
+            if (surfaceState().visible) channel?.invokeMethod("touch", mapOf("action" to event.actionMasked, "x" to event.x, "y" to event.y,
                 "pointerId" to event.getPointerId(event.actionIndex), "uptimeMs" to event.eventTime,
                 "receivedNs" to SystemClock.elapsedRealtimeNanos()))
         }

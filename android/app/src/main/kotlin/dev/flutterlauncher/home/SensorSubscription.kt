@@ -56,6 +56,17 @@ internal class SensorSubscription(
         "hasSample" to (state == "active" && sequence > stateStart), "lastTimestampNs" to latestNs,
         "mode" to if (onChange) "onChange" else "continuous", "state" to state)
 
+    // Keep the cursor monotonic for existing polling clients, without exposing
+    // readings from the previous source after the user switches away from it.
+    fun resetSource() {
+        state("paused")
+        history.clear()
+        latestNs = 0
+        stateStart = sequence
+        nextSampleNs = 0
+        cancelPending()
+    }
+
     fun state(value: String) {
         if (state == value) return
         state = value
