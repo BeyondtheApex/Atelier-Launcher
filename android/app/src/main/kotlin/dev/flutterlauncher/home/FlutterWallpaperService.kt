@@ -31,7 +31,8 @@ open class FlutterWallpaperService : WallpaperService() {
 
     private val switch = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == WallpaperDeployment.CHANGED) restart()
+            if (intent.action == SystemPalette.REFRESH) engines.forEach { it.syncPrimary() }
+            else if (intent.action == WallpaperDeployment.CHANGED) restart()
         }
     }
 
@@ -42,12 +43,14 @@ open class FlutterWallpaperService : WallpaperService() {
 
     override fun onCreate() {
         super.onCreate()
+        val filter = IntentFilter(SystemPalette.REFRESH)
+        if (this !is FolioWallpaperService) filter.addAction(WallpaperDeployment.CHANGED)
+        androidx.core.content.ContextCompat.registerReceiver(this, switch, filter,
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         if (this is FolioWallpaperService) {
             loaded = true
             return
         }
-        androidx.core.content.ContextCompat.registerReceiver(this, switch, IntentFilter(WallpaperDeployment.CHANGED),
-            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
         worker.execute {
             val selected = runCatching { WallpaperDeployment.choose(this) }.getOrNull()
             main.post {
@@ -61,7 +64,7 @@ open class FlutterWallpaperService : WallpaperService() {
 
     override fun onDestroy() {
         alive = false
-        if (this !is FolioWallpaperService) unregisterReceiver(switch)
+        unregisterReceiver(switch)
         worker.shutdown()
         super.onDestroy()
     }
@@ -77,6 +80,23 @@ open class FlutterWallpaperService : WallpaperService() {
         var width = 0
         var height = 0
         private var palette = listOf(0xff17232c.toInt())
+        private var reportedPrimary: Int? = null
+        private var reportedStyle: String? = null
+        private var appliedWithGrant = false
+        private val submitPrimary = Runnable {
+            val primary = reportedPrimary ?: return@Runnable
+            val style = reportedStyle
+            if (alive && this in engines && !isPreview && !worker.isShutdown) {
+                worker.execute { SystemPalette.apply(this@FlutterWallpaperService, primary, style) }
+            }
+        }
+
+        fun syncPrimary() {
+            if (isPreview || reportedPrimary == null || !alive) return
+            appliedWithGrant = SystemPalette.granted(this@FlutterWallpaperService)
+            if (Build.VERSION.SDK_INT >= 31 && appliedWithGrant && !main.hasCallbacks(submitPrimary)) main.postDelayed(submitPrimary, 350)
+        }
+
         val watchdog = Runnable { if (!confirmed && attached && isVisible) restart() }
         override fun onCreate(holder: SurfaceHolder) {
             super.onCreate(holder)
@@ -152,8 +172,18 @@ open class FlutterWallpaperService : WallpaperService() {
                     it.setMethodCallHandler { call, result ->
                         when (call.method) {
                             "current" -> result.success(state())
-                            "color", "palette" -> {
-                                val raw = if (call.method == "color") listOf(call.arguments) else call.arguments as? List<*>
+                            "color", "palette", "themeColor" -> {
+                                val theme = if (call.method == "themeColor") call.arguments as? Map<*, *> else null
+                                val style = theme?.get("style") as? String
+                                if (call.method == "themeColor" && style !in SystemPalette.styles) {
+                                    result.error("invalid_argument", "Unknown theme style", null)
+                                    return@setMethodCallHandler
+                                }
+                                val raw = when (call.method) {
+                                    "themeColor" -> listOf(theme?.get("color"))
+                                    "color" -> listOf(call.arguments)
+                                    else -> call.arguments as? List<*>
+                                }
                                 if (raw == null || raw.size !in 1..3 || raw.any {
                                     (it !is Int && it !is Long) || (it as Number).toLong() !in Int.MIN_VALUE.toLong()..0xffffffffL
                                 }) {
@@ -161,6 +191,12 @@ open class FlutterWallpaperService : WallpaperService() {
                                     return@setMethodCallHandler
                                 }
                                 val next = raw.map { (it as Number).toInt() }
+                                // Style changes and explicit reapplications can keep the same seed.
+                                if (theme != null || reportedStyle != style || reportedPrimary != next.first() || !appliedWithGrant) {
+                                    reportedPrimary = next.first()
+                                    reportedStyle = style
+                                    syncPrimary()
+                                }
                                 if (palette != next) {
                                     palette = next
                                     android.util.Log.i("FlutterPaper", "palette=${next.map { Integer.toHexString(it) }}")
@@ -224,6 +260,7 @@ open class FlutterWallpaperService : WallpaperService() {
             android.util.Log.i("FlutterPaper", "visible=$visible attached=$attached")
             main.removeCallbacks(watchdog)
             if (visible && attached) {
+                if (!appliedWithGrant) syncPrimary()
                 lifecycle.aWindowIsFocused()
                 lifecycle.appIsResumed()
                 if (!confirmed) main.postDelayed(watchdog, 15000)
@@ -255,6 +292,7 @@ open class FlutterWallpaperService : WallpaperService() {
         )
         override fun onDestroy() {
             engines.remove(this)
+            main.removeCallbacks(submitPrimary)
             main.removeCallbacks(watchdog)
             sensors?.clear()
             sensors = null

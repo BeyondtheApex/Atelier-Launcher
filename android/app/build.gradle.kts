@@ -6,7 +6,7 @@ plugins {
 
 android {
     sourceSets.getByName("main").res.srcDir("../../default-project/android-res")
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; aidl = true }
     namespace = "dev.flutterlauncher.home"
     compileSdk { version = release(37) { minorApiLevel = 0 } }
     ndkVersion = flutter.ndkVersion
@@ -65,6 +65,8 @@ dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     implementation(project(":runner-contract"))
     implementation(project(":workspace"))
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
     implementation("androidx.activity:activity-compose:1.11.0")
     implementation("androidx.compose.material3:material3:1.4.0")
     implementation("com.mikepenz:multiplatform-markdown-renderer-m3:0.38.0")

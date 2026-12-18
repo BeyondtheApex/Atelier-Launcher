@@ -59,7 +59,10 @@ private fun AppearanceScreen(fonts: () -> Unit, icons: () -> Unit, wallpaper: ()
         WorkspaceSection(R.string.studio_color_mode) {
             val mode = if (isSystemInDarkTheme()) R.string.studio_system_dark else R.string.studio_system_light
             WorkspaceRow(R.drawable.studio_sliders, stringResource(mode), "", display)
+            HorizontalDivider()
+            ColorPermission()
         }
+        Spacer(Modifier.height(56.dp))
     }
 }
 
