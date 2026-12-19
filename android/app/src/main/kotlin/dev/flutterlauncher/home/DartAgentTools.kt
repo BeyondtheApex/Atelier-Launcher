@@ -51,6 +51,8 @@ internal object DartAgentTools {
                 .put("version", version).put("description", args.optString("description"))
                 .apply {
                     if (automation) put("mode", args.getString("mode")).put("target", args.getString("target"))
+                        .put("display", args.optInt("display")).put("enabled", args.optBoolean("enabled", true))
+                        .put("x", args.optInt("x")).put("y", args.optInt("y"))
                     else if (args.has("session")) put("session", args.getString("session"))
                 }.put("parameters", parameters).put("returns", returns)
             if (owner == null) {
@@ -92,9 +94,11 @@ internal object DartAgentTools {
         return request(context, project, id, version, args, callId, cancelled, 90000)
     }
 
-    fun frame(project: String, engine: String, request: JSONObject): ParcelFileDescriptor {
-        val peer = synchronized(lock) { providers["ui:$project:$engine"]?.peer }
+    fun renderer(project: String, engine: String): IRendererTool =
+        synchronized(lock) { providers["ui:$project:$engine"]?.peer }
             ?: throw HostError("preview_unavailable", "Target closed")
+
+    fun frame(peer: IRendererTool, request: JSONObject): ParcelFileDescriptor {
         val pipe = ParcelFileDescriptor.createReliablePipe()
         try {
             peer.frame(request.toString(), pipe[1])

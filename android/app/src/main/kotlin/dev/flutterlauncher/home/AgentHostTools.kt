@@ -7,6 +7,8 @@ internal object AgentHostTools {
     val panelTools = listOf(ReferenceQuery.TOOL, AgentWeb.SEARCH, AgentWeb.FETCH)
 
     fun describe(context: Context, name: String): Map<String, Any?> {
+        if (name in SourceTools.names) return SourceTools.describe(name)
+        if (name == AutomationTools.SCRIPT) return AutomationTools.describe(name, allowFile = true)
         if (name in AutomationTools.names) return AutomationTools.describe(name)
         if (name in GitAgentTools.names) return GitAgentTools.describe(name)
         if (name == ReferenceQuery.TOOL) return ReferenceQuery.descriptor
@@ -21,6 +23,7 @@ internal object AgentHostTools {
     }
 
     @JvmStatic @JvmOverloads fun invoke(context: Context, project: String, name: String, args: JSONObject, session: String? = null, receipt: String? = null): Any? {
+        if (name in SourceTools.names) return SourceTools.invoke(context, project, name, args)
         val contract = HostOperations.get(context).describe(name)
         var outcome = "ok"
         try {

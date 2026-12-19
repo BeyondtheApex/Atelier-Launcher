@@ -16,10 +16,25 @@ class ModelProvider : ContentProvider() {
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
         val reply = Bundle()
         try {
+            // Only host processes may submit management flags and model grants.
+            if (android.os.Binder.getCallingUid() != android.os.Process.myUid())
+                throw HostError("invalid_scope", "仅允许主应用访问模型服务")
             val scope = requireNotNull(extras)
             val payload = scope.getString("json", "{}")
             if (payload.length > 160000) throw HostError("too_large", getString(R.string.model_payload_large))
             val input = JSONObject(payload)
+            if (method == "capture.layers") {
+                val project = requireNotNull(arg)
+                val session = scope.getString("session") ?: throw IllegalArgumentException()
+                val selection = CaptureLayers.resolve(requireNotNull(context), project, session,
+                    input.optString("layer", "auto"), false, scope.getBoolean("desktop"))
+                reply.putString("layer", selection.layer)
+                reply.putInt("x", selection.x)
+                reply.putInt("y", selection.y)
+                reply.putBinder("front", DartAgentTools.renderer(project, selection.front).asBinder())
+                selection.back?.let { reply.putBinder("back", DartAgentTools.renderer(project, it).asBinder()) }
+                return reply
+            }
             val value = when {
                 scope.containsKey("peer") && method in peerOperations ->
                     DartAgentTools.bind(requireNotNull(context).applicationContext, arg, scope.getString("engine"), scope.getBinder("peer"), scope.getInt("peerUid", -1), method, input)

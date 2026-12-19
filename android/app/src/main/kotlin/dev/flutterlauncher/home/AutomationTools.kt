@@ -11,6 +11,18 @@ internal object AutomationTools {
     const val SCRIPT = "ui.script"
     const val MEDIA = "ui.media"
     val names = listOf(TARGETS, CONTROL, SCRIPT, MEDIA)
+    val builtinRuntime = names + RunnerDartClient.toolNames
+    private val scriptTools = listOf(CONTROL, "dart.start", "dart.read", "dart.cancel")
+
+    fun runtimeAllowed(project: String, grant: String, managed: Boolean, enabled: Boolean,
+                       source: Boolean, logs: Boolean, tools: Collection<String>, name: String): Boolean {
+        if (!managed || !enabled || !source || name !in tools) return false
+        if (project == ProfileStore.BUILTIN) {
+            if (grant !in listOf("read", "edit") || name !in builtinRuntime) return false
+        } else if (grant != "edit" || name !in names) return false
+        return name != SCRIPT || logs && tools.containsAll(scriptTools)
+    }
+
     private val actions = listOf("inspect", "wait", "tap", "longPress", "setText", "setSelection", "scrollUp",
         "scrollDown", "scrollLeft", "scrollRight", "increase", "decrease", "showOnScreen", "dismiss", "focus",
         "expand", "collapse", "scrollTo", "back")
@@ -26,29 +38,32 @@ internal object AutomationTools {
     private fun schema(properties: Map<String, Any>, required: List<String>) =
         mapOf("type" to "object", "properties" to properties, "additionalProperties" to false, "required" to required)
 
-    fun describe(name: String): Map<String, Any> {
+    fun describe(name: String, allowFile: Boolean = false): Map<String, Any> {
         val properties = when (name) {
             TARGETS -> emptyMap()
             MEDIA -> mapOf("session" to type("string"), "op" to mapOf("type" to "string", "enum" to listOf("save","record","status","cancel")),
+                "layer" to mapOf("type" to "string", "enum" to listOf("auto", "launcher", "wallpaper", "composite")),
                 "name" to type("string"), "gallery" to type("boolean"), "job" to type("string"), "element" to type("object"), "scale" to type("number"),
                 "frames" to type("integer"), "fps" to type("integer"), "bitrate" to type("integer"), "background" to type("integer"),
                 "codec" to mapOf("type" to "string", "enum" to listOf("hevc","av1","h264")),
                 "events" to mapOf("type" to "array","items" to type("object")))
             CONTROL -> fields + ("session" to type("string"))
-            SCRIPT -> mapOf("session" to type("string"), "source" to type("string"))
+            SCRIPT -> mapOf("session" to type("string"), "source" to type("string")) +
+                if (allowFile) mapOf("scriptProject" to type("string"), "path" to type("string")) else emptyMap()
             else -> error("Unknown automation operation")
         }
         val required = when (name) {
             TARGETS -> emptyList()
             MEDIA -> listOf("session","op")
             CONTROL -> listOf("session", "action")
-            else -> listOf("session", "source")
+            else -> if (allowFile) listOf("session") else listOf("session", "source")
         }
         val description = when (name) {
-            MEDIA -> "Save a transparent PNG or record MP4 from a ui.targets session. Optional element selector {key,type,id,index} isolates a widget. op=record requires frames, fps defaults to 30, codec defaults hevc. Optional events=[{frame:0,control:{action:tap,label:Save}}]. Poll op=status with job. Saves to project renders/. gallery=true adds a gallery copy."
+            MEDIA -> "Save a transparent PNG or record MP4 from a ui.targets session. Full frame layer defaults to auto (visible launcher + paired wallpaper, or launcher alone). Override layer=launcher, wallpaper or composite. Optional element selector {key,type,id,index} isolates a widget. op=record requires frames, fps defaults to 30, codec defaults hevc. Optional events=[{frame:0,control:{action:tap,label:Save}}]. Poll op=status with job. Saves to project renders/. gallery=true adds a gallery copy."
             TARGETS -> "List connected Flutter instances for this project. Pick the exact session by mode and target. Rebuild old artifacts if missing."
             CONTROL -> "Inspect, wait for or act on Flutter nodes. Default semantics tree exposes label, identifier, value, role and actions. Filter by exact fields, contains, supports, within ancestor id. Page with start=next. Use index (zero based) only to disambiguate. setText uses text, setSelection uses base/extent. elements tree exposes type, key, showOnScreen and scrollTo offset. Wait up to timeoutMs (max 15000), absent=true for disappearance. Verify state after dispatch."
-            else -> "Run isolated console Dart against exactly one ui.targets session. Supply Dart statements only, no main or imports. Synchronous helpers: app.inspect({label,contains,role,key,type,tree}), app.tap('Save'), app.enterText('Query','text'), app.wait('Done'), app.call({'action':'inspect', ...}), app.save(key:'card'), app.record(frames:60), app.recording(job) (media requires ui.media), app.invoke(toolId,version,arguments). print results. Poll dart.read(run,cursor); dart.cancel stops. Never retry mutations blindly."
+            else -> "Run isolated console Dart against exactly one ui.targets session. Supply Dart statements only, no main or imports. Synchronous helpers: app.inspect({label,contains,role,key,type,tree}), app.tap('Save'), app.enterText('Query','text'), app.wait('Done'), app.call({'action':'inspect', ...}), app.save(key:'card'), app.record(frames:60, layer:'auto'), app.recording(job) (media requires ui.media), app.invoke(toolId,version,arguments). print results. Poll dart.read(run,cursor); dart.cancel stops. Never retry mutations blindly." +
+                if (allowFile) " Instead of source, supply path to a .dart statements file and optional scriptProject (authorized project ID with files.read). Poll dart.read on the UI target project." else ""
         }
         return mapOf("description" to description, "parameters" to schema(properties, required), "modelOutput" to "source")
     }
@@ -93,14 +108,19 @@ internal object AutomationTools {
         fun media(options: JSONObject): Map<String, Any> {
             requireGrant(MEDIA)
             if (options.has("events")) requireGrant(CONTROL)
+            val reader = CaptureLayers.Reader()
             return RenderMedia.invoke(context, project, caller, session, options.getString("op"), options, false, { input ->
                 val result = dispatch(input).getJSONObject("result")
                 check(!result.has("error")) { result.optString("error") }
-            }) { request ->
+            }, live = { request ->
                 requireGrant(name)
                 requireGrant(MEDIA)
-                DartAgentTools.frame(project, session, request)
-            }
+                val plan = CaptureLayers.resolve(context, project, session, options.optString("layer", "auto"),
+                    request.has("element"), desktop)
+                reader.frame(plan, request.getDouble("scale"), options.optString("layer", "auto") == "auto") { id ->
+                    DartAgentTools.frame(DartAgentTools.renderer(project, id), request)
+                } to reader.layer
+            }) { error("Live capture uses the selected layers") }
         }
         if (name == MEDIA) return media(args)
         if (name == CONTROL) {

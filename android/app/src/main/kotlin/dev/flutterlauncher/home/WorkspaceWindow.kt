@@ -40,6 +40,7 @@ private enum class Destination(val label: Int, val icon: Int, val screen: Class<
     Resources(R.string.resource_title, R.drawable.studio_activity, ResourcesActivity::class.java),
     Backups(R.string.ui_backup_center, R.drawable.studio_archive, BackupsActivity::class.java),
     Remotes(R.string.remote_center, R.drawable.studio_git, RemoteActivity::class.java),
+    Sources(R.string.source_manage, R.drawable.studio_folder, SourcePackagesActivity::class.java),
     Packages(R.string.workspace_packages, R.drawable.studio_box, PackagesActivity::class.java),
     Appearance(R.string.workspace_appearance, R.drawable.studio_brush, AppearanceActivity::class.java),
     Requests(R.string.workspace_requests, R.drawable.studio_bell, RuntimeRequestsActivity::class.java),
@@ -77,6 +78,7 @@ internal class WorkspaceWindow(private val activity: Activity, private val showW
     private val actions = mutableStateListOf<HeaderAction>()
     val appearance get() = AgentOverlay.appearance(activity)
     private val agentVisible get() = appearance?.visible == true
+    val desktopSetup = DesktopSetup(activity)
     var nested = false
     fun projects() = navigate(Destination.Projects)
 
@@ -133,7 +135,8 @@ internal class WorkspaceWindow(private val activity: Activity, private val showW
         val exit = remember { PreviewExitGuard(activity, R.string.workspace_exit) }
         fun leave() {
             exit.reset()
-            returnToDesktop()
+            if (ShellOrigin.slot(taskInfo).isNotEmpty()) returnToDesktop()
+            else desktopSetup.beforeLeaving(proceed = ::returnToDesktop)
         }
         DisposableEffect(Unit) {
             val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -220,6 +223,7 @@ internal class WorkspaceWindow(private val activity: Activity, private val showW
             }) { body() }
             BackHandler(enabled = !wide && drawerVisible(), onBack = ::closeDrawer)
         }
+        desktopSetup.Dialog()
         confirmation?.let { prompt ->
             val cancel = { confirmation = null; prompt.cancel() }
             WorkspaceDialog(onDismissRequest = cancel, title = { Text(prompt.title) },
@@ -263,14 +267,18 @@ internal class WorkspaceWindow(private val activity: Activity, private val showW
                 close()
                 AgentOverlay.open(activity, null)
             }
-            fun chooseHome() { close(); HomeRole.choose(activity, 81) }
-            fun openWallpaper() { close(); WallpaperDeployment.open(activity) }
+            fun chooseHome() { close(); desktopSetup.chooseHome() }
+            fun openWallpaper() { close(); desktopSetup.chooseWallpaper() }
+            fun addTile() { close(); ManagerTileService.request(activity) }
             if (compact) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    IconAction(R.drawable.studio_layers, R.string.manager_tile_add, act = ::addTile)
                     IconAction(R.drawable.studio_grid, R.string.ui_choose_default_launcher, act = ::chooseHome)
                     IconAction(R.drawable.studio_brush, R.string.open_wallpaper, act = ::openWallpaper)
                 }
             } else {
+                NavigationButton(R.string.manager_tile_add, ::addTile)
+                Spacer(Modifier.height(4.dp))
                 NavigationButton(R.string.ui_choose_default_launcher, ::chooseHome)
                 Spacer(Modifier.height(4.dp))
                 NavigationButton(R.string.open_wallpaper, ::openWallpaper)

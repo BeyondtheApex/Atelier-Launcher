@@ -49,6 +49,8 @@
     <uses-permission android:name="android.permission.BIND_APPWIDGET" tools:ignore="ProtectedPermissions"/>
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions"/>
     <queries>
+        <intent><action android:name="android.service.wallpaper.WallpaperService"/></intent>
+        <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.HOME"/></intent>
         <package android:name="moe.shizuku.privileged.api"/>
         <package android:name="com.vivo.appfilter"/>
         <package android:name="com.huawei.systemmanager"/>
@@ -205,6 +207,7 @@
             android:theme="@style/ManagementTheme" android:label="@string/ui_diagnostics_and_export"/>
         <activity android:name=".WorkspaceHistoryActivity" android:exported="false"
             android:theme="@style/ManagementTheme" android:label="@string/ui_change_history"/>
+        <activity android:name=".SourcePackagesActivity" android:exported="false" android:theme="@style/ManagementTheme" android:label="@string/source_manage"/>
         <activity android:name=".PackagesActivity" android:exported="false" android:theme="@style/ManagementTheme" android:label="@string/packages_activity_name"/>
         <activity android:name=".BackupsActivity" android:exported="false" android:theme="@style/ManagementTheme" android:label="@string/backup_activity_name"/>
         <activity android:name=".RuntimeRequestsActivity" android:exported="false"
@@ -215,6 +218,11 @@
             android:theme="@style/ManagementTheme" android:label="@string/ui_create_dart_project"/>
         <activity android:name=".ProjectRemovalActivity" android:exported="false"
             android:theme="@style/ManagementTheme" android:label="@string/ui_delete_dart_project"/>
+        <service android:name=".ManagerTileService" android:exported="true"
+            android:icon="@drawable/studio_layers" android:label="@string/manager_name"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
+        </service>
         <activity android:name=".ManagerActivity" android:exported="true"
             android:theme="@style/ManagementTheme" android:label="@string/manager_name">
             <intent-filter>

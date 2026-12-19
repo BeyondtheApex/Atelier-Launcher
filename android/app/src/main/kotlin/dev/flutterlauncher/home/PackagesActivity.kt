@@ -40,13 +40,23 @@ class PackagesActivity : ComponentActivity() {
             verticalArrangement = Arrangement.spacedBy(7.dp)) {
             if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (model.message.isNotEmpty()) Text(model.message, style = MaterialTheme.typography.bodySmall)
-            if (project != null) WorkspaceSection(R.string.shared_title) {
-                WorkspaceRow(R.drawable.studio_plus, stringResource(R.string.shared_create),
-                    stringResource(R.string.shared_help), { if (!model.busy) model.prompt = PackagePrompt.CreateShared })
-                model.shared.forEach { item ->
-                    WorkspaceRow(R.drawable.studio_box, item.name, "packages/${item.name}",
-                        { if (!model.busy) model.prompt = item },
-                        if (item.linked) stringResource(R.string.shared_active) else "")
+            if (project != null) {
+                WorkspaceSection(R.string.shared_title) {
+                    WorkspaceRow(R.drawable.studio_plus, stringResource(R.string.shared_create),
+                        stringResource(R.string.shared_help), { if (!model.busy) model.prompt = PackagePrompt.CreateShared })
+                }
+                for (used in listOf(true, false)) {
+                    val packages = model.shared.filter { it.used == used }
+                    if (packages.isNotEmpty()) WorkspaceSection(if (used) R.string.source_used else R.string.source_extra) {
+                        Text(stringResource(R.string.source_edit), style = MaterialTheme.typography.labelMedium)
+                        for (item in packages) Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) {
+                                WorkspaceRow(R.drawable.studio_box, item.name, "packages/" + item.name,
+                                    { if (!model.busy) model.prompt = item })
+                            }
+                            Checkbox(item.linked, { model.grant(item, it) }, enabled = !model.busy)
+                        }
+                    }
                 }
             }
             WorkspaceSection(R.string.workspace_packages_section) {
@@ -58,7 +68,7 @@ class PackagesActivity : ComponentActivity() {
             }
             WorkspaceSection(R.string.workspace_caps_dep) {
                 WorkspaceRow(R.drawable.studio_grid, stringResource(R.string.ui_browse_built_in_capabilities), stringResource(R.string.studio_catalog_summary), model::catalog)
-                if (project != null) {
+                if (project != null && project != ProfileStore.BUILTIN) {
                     WorkspaceRow(R.drawable.studio_lock, stringResource(R.string.ui_check_native_dependencies), stringResource(R.string.studio_check_summary), model::compatibility)
                     WorkspaceRow(R.drawable.studio_box, stringResource(R.string.ui_publish_workspace_package), stringResource(R.string.studio_publish_summary), {
                         if (!model.busy) model.prompt = PackagePrompt.Directory(null)
@@ -75,19 +85,18 @@ class PackagesActivity : ComponentActivity() {
                 var name by rememberSaveable { mutableStateOf("") }
                 WorkspaceDialog(onDismissRequest = close, title = { Text(stringResource(R.string.shared_create)) },
                     text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text("my_widgets") }) },
-                    confirmButton = { Button(onClick = { model.link(name.trim(), true) }, enabled = name.isNotBlank()) {
+                    confirmButton = { Button(onClick = { model.create(name.trim()) }, enabled = name.isNotBlank()) {
                         Text(stringResource(R.string.shared_create))
                     } }, dismissButton = { Close(close) })
             }
             is PackagePrompt.Shared -> WorkspaceDialog(onDismissRequest = close, title = { Text(prompt.name) },
                 text = { Column {
                     Text(stringResource(R.string.shared_help))
-                    if (prompt.linked) Option(R.string.ui_remove_direct_dependency) {
-                        model.plan("packages.remove", prompt.name, null)
-                    } else {
-                        Option(R.string.shared_link) { model.link(prompt.name, false) }
-                        Option(R.string.shared_delete) { model.prompt = PackagePrompt.DeleteShared(prompt.name) }
+                    if (project != ProfileStore.BUILTIN) {
+                        if (prompt.used) Option(R.string.ui_remove_direct_dependency) { model.plan("packages.remove", prompt.name, null) }
+                        else Option(R.string.source_add) { model.plan("packages.addShared", prompt.name, null) }
                     }
+                    Option(if (prompt.linked) R.string.source_unlink else R.string.shared_link) { model.grant(prompt, !prompt.linked) }
                 } }, confirmButton = { Close(close) })
             is PackagePrompt.DeleteShared -> WorkspaceDialog(onDismissRequest = close,
                 title = { Text(stringResource(R.string.shared_delete)) },
@@ -99,11 +108,11 @@ class PackagesActivity : ComponentActivity() {
                 WorkspaceDialog(onDismissRequest = close, title = { Text(item.name()) }, text = {
                     Column {
                         Option(R.string.studio_package_info) { model.details(item) }
-                        if (project != null) {
+                        if (project != null && project != ProfileStore.BUILTIN) {
                             Option(R.string.ui_use_this_version) { model.plan("packages.add", item.name(), item.version()) }
                             Option(R.string.ui_remove_direct_dependency) { model.plan("packages.remove", item.name(), null) }
                             if (model.shared.none { it.name == item.name() } && !item.info().has("nativeRequirement"))
-                                Option(R.string.shared_fork) { model.link(item.name(), true, item.version()) }
+                                Option(R.string.shared_fork) { model.create(item.name(), item.version()) }
                             Option(R.string.ui_copy_package_source_to_workspace) { model.prompt = PackagePrompt.Directory(item) }
                         }
                     }

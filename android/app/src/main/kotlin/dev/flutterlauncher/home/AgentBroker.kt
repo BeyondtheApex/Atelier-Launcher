@@ -58,8 +58,22 @@ internal class AgentBroker private constructor(private val context: Context) {
                 RunnerDartClient.cancel("agent:" + session.id)
                 return JSONObject()
             }
+            nativePanel && operation == "agent.settings" -> {
+                if (id in active || session.state in setOf("queued", "running")) fail("busy", R.string.agent_settings_busy)
+                checkVersion(session, args)
+                val selected = AgentStore.strings(args.getJSONArray("selection"))
+                requireTools(declarations, selected, true, project)
+                val profile = models.get(args.getString("profile"))
+                if (profile.binding() != args.getString("binding") ||
+                    profile.id == session.profile && profile.binding() != session.binding)
+                    fail("profile_changed", R.string.agent_err_binding)
+                store.settings(session, profile, args.getString("effort"), selected)
+                RunnerDartClient.cancel("agent:" + session.id)
+                session = store.session(null, id)
+            }
             nativePanel && operation == "agent.configure" -> {
-                val selected = AgentStore.strings(args.getJSONArray("tools"))
+                checkVersion(session, args)
+                val selected = session.tools
                 requireTools(declarations, selected, true, project)
                 if (selected.isNotEmpty() && !models.get(session.profile).tools) fail("tools_disabled", R.string.agent_err_tools)
                 store.configure(session, checkedProjects(args.getJSONObject("projects")), selected)
@@ -69,7 +83,9 @@ internal class AgentBroker private constructor(private val context: Context) {
             operation == "agent.cancel" -> active[id]?.let { if (it.turn == identifier(args, "turn")) cancel(it) }
             operation != "agent.events" -> fail("unsupported", R.string.agent_err_operation)
         }
-        return store.events(session, args.optLong("after"), args.optInt("limit", 40))
+        return store.events(session, args.optLong("after"), args.optInt("limit", 40)).also {
+            if (nativePanel) it.put("preferences", session.preferences.data)
+        }
     }
 
     private fun checkpoint(session: AgentStore.Session, op: String, args: JSONObject): JSONObject {
@@ -164,6 +180,11 @@ internal class AgentBroker private constructor(private val context: Context) {
         return preview
     }
 
+    private fun checkVersion(session: AgentStore.Session, args: JSONObject) {
+        if (session.preferences.version != args.optLong("settingsVersion", 0))
+            fail("revision_conflict", R.string.agent_settings_stale)
+    }
+
     private fun submit(project: String, owner: String?, allowed: List<String>, id: String, args: JSONObject,
                        create: Boolean, runtime: String, desktop: String?, panel: Boolean): JSONObject {
         val resume = !create && args.optBoolean("resume")
@@ -186,7 +207,15 @@ internal class AgentBroker private constructor(private val context: Context) {
                 if (!profile.tools && selected.isNotEmpty()) fail("tools_disabled", R.string.agent_err_tools)
                 try {
                     store.create(id, project, profile.id, profile.binding(), selected, task)
-                    if (panel) store.configure(store.session(null, id), checkedProjects(args.getJSONObject("projects")), selected)
+                    if (panel) {
+                        if (args.optString("binding", profile.binding()) != profile.binding()) fail("profile_changed", R.string.agent_err_binding)
+                        val selection = args.optJSONArray("selection")?.let { AgentStore.strings(it) } ?: selected
+                        requireTools(allowed, selection, true, project)
+                        if (profile.tools && selection != selected) fail("invalid_argument", R.string.agent_err_tools)
+                        val fresh = store.session(null, id)
+                        store.configure(fresh, checkedProjects(args.getJSONObject("projects")), selected)
+                        store.settings(fresh, profile, args.optString("effort", profile.effort), selection)
+                    }
                 } catch (e: SQLiteConstraintException) {
                     val existing = store.session(owner, id)
                     if (existing.profile != profile.id || existing.tools != selected || !store.isFirstTurn(id, nonce))
@@ -194,6 +223,7 @@ internal class AgentBroker private constructor(private val context: Context) {
                 }
             }
             session = store.session(owner, id)
+            if (!create && panel) checkVersion(session, args)
             requireTools(allowed, session.tools, panel, project)
             if (resume && models.get(session.profile).binding() != session.binding) fail("profile_changed", R.string.agent_err_binding)
             val photos = AgentAttachments.read(args)
@@ -239,7 +269,7 @@ internal class AgentBroker private constructor(private val context: Context) {
     }
     private fun requireTools(allowed: List<String>, selected: List<String>, panel: Boolean, project: String?) {
         for (name in selected) {
-            if (panel && (name in AgentHostTools.panelTools || name in GitAgentTools.names || name in AutomationTools.names) && name in allowed) continue
+            if (panel && (name in SourceTools.names || name in AgentHostTools.panelTools || name in GitAgentTools.names || name in AutomationTools.names) && name in allowed) continue
             if (DartAgentTools.provided(name)) {
                 val descriptor = DartAgentTools.descriptor(name)
                 if (!panel && (("agent.registerTool" !in allowed && name !in allowed) || !name.startsWith("dart:$project:") ||

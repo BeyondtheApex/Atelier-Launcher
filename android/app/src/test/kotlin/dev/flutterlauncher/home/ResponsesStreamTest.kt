@@ -82,7 +82,23 @@ class ResponsesStreamTest {
         }
     }
 
-    private fun replay(wire: String, report: (Map<String, Long>) -> Unit = {}): List<StreamFrame> = runBlocking {
+    @Test fun explicitEffortReachesTheResponsesEndpointAndUsageIsRetained() {
+        var usage: Map<String, Long>? = null
+        replay(sample.replace(Regex("\"reasoning_tokens\":\\d+"), "\"reasoning_tokens\":3"), "high") { usage = it }
+        assertEquals(3L, usage?.get("reasoning_tokens"))
+    }
+
+    @Test fun chatCompletionSendsFlatEffortAndReadsReasoningCount() {
+        val response = """{"id":"chatcmpl-local","object":"chat.completion","created":123,"model":"deepseek-flash",
+            "choices":[{"index":0,"message":{"role":"assistant","content":"Hello"},"finish_reason":"stop"}],
+            "usage":{"prompt_tokens":4,"completion_tokens":9,"total_tokens":13,"completion_tokens_details":{"reasoning_tokens":6}}}"""
+        var counts: Map<String, Long>? = null
+        replay(response, "medium", chat = true) { counts = it }
+        assertEquals(6L, counts?.get("reasoning_tokens"))
+    }
+
+    private fun replay(wire: String, effort: String = "", chat: Boolean = false,
+                       report: (Map<String, Long>) -> Unit = {}): List<StreamFrame> = runBlocking {
         ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
             val request = CompletableFuture.supplyAsync {
                 server.accept().use { socket ->
@@ -93,7 +109,8 @@ class ResponsesStreamTest {
                         .substringAfter(':').trim().toInt()
                     val body = CharArray(length) { reader.read().toChar() }.concatToString()
                     socket.getOutputStream().apply {
-                        write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n".toByteArray())
+                        val contentType = if (chat) "application/json" else "text/event-stream"
+                        write("HTTP/1.1 200 OK\r\nContent-Type: $contentType\r\nConnection: close\r\n\r\n".toByteArray())
                         write(wire.toByteArray())
                         flush()
                     }
@@ -102,11 +119,21 @@ class ResponsesStreamTest {
             }
             HttpClient(Android).use { base ->
                 val settings = OpenAIClientSettings(baseUrl = "http://127.0.0.1:${server.localPort}", responsesAPIPath = "responses")
-                launcherOpenAIClient("test", settings, KtorKoogHttpClient.Factory(base), true, OpenAICompatibleToolDescriptorSchemaGenerator(), report).use { client ->
+                launcherOpenAIClient("test", settings, KtorKoogHttpClient.Factory(base), !chat, OpenAICompatibleToolDescriptorSchemaGenerator(), report, effort).use { client ->
+                    if (chat) {
+                        val model = LLModel(LLMProvider.OpenAI, "deepseek-flash", listOf(LLMCapability.OpenAIEndpoint.Completions, LLMCapability.Completion))
+                        val answer = client.execute(prompt("test") { user("Hello") }, model, emptyList())
+                        assertEquals("Hello", answer.parts.filterIsInstance<MessagePart.Text>().single().text)
+                        val sent = Json.parseToJsonElement(request.get()).jsonObject
+                        assertEquals(effort, sent.getValue("reasoning_effort").jsonPrimitive.content)
+                        return@runBlocking emptyList<StreamFrame>()
+                    }
                     val model = LLModel(LLMProvider.OpenAI, "deepseek-flash", listOf(LLMCapability.OpenAIEndpoint.Responses))
                     val input = prompt("test", params = OpenAIResponsesParams(store = false)) { user("Hello") }
                     client.executeStreaming(input, model, emptyList()).toList().also {
-                        assertEquals("true", Json.parseToJsonElement(request.get()).jsonObject["stream"]?.jsonPrimitive?.content)
+                        val sent = Json.parseToJsonElement(request.get()).jsonObject
+                        assertEquals("true", sent["stream"]?.jsonPrimitive?.content)
+                        if (effort.isNotEmpty()) assertEquals(effort, sent.getValue("reasoning").jsonObject.getValue("effort").jsonPrimitive.content)
                     }
                 }
             }

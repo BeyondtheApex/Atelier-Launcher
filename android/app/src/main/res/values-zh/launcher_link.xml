@@ -18,7 +18,7 @@
     <string name="launcher_link_title">电脑连接</string>
     <string name="launcher_link_listening">等待已配对的电脑连接</string>
     <string name="agent_remote_access">允许远程 Agent 访问</string>
-    <string name="agent_remote_note">已配对的电脑可以编辑、复制和预览此项目，也能链接和修改共享包，影响所有引用项目。电脑可启用 Git、提交更改，并通过手机配置的远端拉取和推送。关闭后断开此项目挂载。默认桌面只能在手机上更改。</string>
+    <string name="agent_remote_note">已配对的电脑可以编辑、复制和预览项目，操作 Git，并修改你勾选的源码包。电脑可运行脚本，访问整个运行器的数据和系统权限，请按需授权。关闭后断开此项目挂载。</string>
     <string name="link_denied">项目未授权。请在项目的「Agent 设置」中开启「允许远程 Agent 访问」。</string>
     <string name="link_unpaired">连接电脑</string>
     <string name="link_ready">已开启，运行器就绪</string>

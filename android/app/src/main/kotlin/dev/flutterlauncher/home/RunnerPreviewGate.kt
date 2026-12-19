@@ -81,16 +81,10 @@ internal fun RunnerPage(
     showStatus: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val limit = maxHeight * .70f
-        Column(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f).fillMaxWidth()) { content() }
-            if (showStatus) {
-                // Keep the status beside the workspace exit button, outside the scrolling content.
-                Box(Modifier.padding(start = 72.dp, end = 12.dp, top = 4.dp, bottom = 12.dp).heightIn(max = limit)) {
-                    RunnerSettings(status, probe, pinned = true)
-                }
-            }
+    Box(Modifier.fillMaxSize()) {
+        content()
+        if (showStatus) Box(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 12.dp)) {
+            RunnerSettings(status, probe, pinned = true)
         }
     }
 }
@@ -121,39 +115,53 @@ private fun RunnerSettings(status: Int?, probe: Boolean, pinned: Boolean = false
             }
         }
     }
-    var expanded by rememberSaveable(issue != null) { mutableStateOf(issue != null) }
+    var expanded by rememberSaveable { mutableStateOf(!pinned && issue != null) }
     val unavailable = issue == R.string.runner_absent || issue == R.string.runner_identity_mismatch
-    Surface(shape = MaterialTheme.shapes.medium, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+    val title = stringResource(R.string.runner_status)
+    val state = stringResource(when {
+        issue == R.string.runner_absent -> R.string.runner_missing
+        issue != null -> R.string.runner_failed
+        connected -> R.string.runner_connected
+        else -> R.string.runner_checking
+    })
+    val colors = MaterialTheme.colorScheme
+    val tint = if (issue != null) colors.error else colors.primary
+    val details: @Composable () -> Unit = {
+        Text(stringResource(when {
+            unavailable -> requireNotNull(issue)
+            connected -> R.string.runner_connected_help
+            else -> R.string.runner_startup_help
+        }), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        RunnerControls(unavailable, exempt, connected)
+    }
+    if (pinned) {
+        val circle = androidx.compose.foundation.shape.CircleShape
+        Surface(onClick = { expanded = true }, shape = circle, color = colors.surfaceContainerHigh, shadowElevation = 4.dp) {
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                Icon(androidx.compose.ui.res.painterResource(R.drawable.studio_activity), "$title · $state",
+                    Modifier.size(24.dp), tint = tint)
+                Box(Modifier.align(Alignment.TopEnd).padding(5.dp).size(12.dp).background(when {
+                    issue != null -> colors.error
+                    connected -> androidx.compose.ui.res.colorResource(R.color.management_used)
+                    else -> colors.outline
+                }, circle).border(2.dp, colors.surfaceContainerHigh, circle))
+            }
+        }
+        if (expanded) WorkspaceDialog(onDismissRequest = { expanded = false },
+            title = { Text("$title · $state", color = tint) }, confirmButton = { TextButton({ expanded = false }) { Text(stringResource(R.string.ui_close)) } },
+            text = { Column(Modifier.verticalScroll(rememberScrollState())) { details() } })
+        return
+    }
+    Surface(shape = MaterialTheme.shapes.medium, border = BorderStroke(1.dp, colors.outlineVariant)) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-            val details: @Composable () -> Unit = {
-                Text(stringResource(when {
-                    unavailable -> requireNotNull(issue)
-                    connected -> R.string.runner_connected_help
-                    else -> R.string.runner_startup_help
-                }),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                RunnerControls(unavailable, exempt, connected)
-            }
-            if (expanded && pinned) {
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(top = 10.dp)) {
-                    details()
-                }
-                HorizontalDivider()
-            }
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(expanded) { expanded = it },
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.runner_status), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                Text(stringResource(when {
-                    issue == R.string.runner_absent -> R.string.runner_missing
-                    issue != null -> R.string.runner_failed
-                    connected -> R.string.runner_connected
-                    else -> R.string.runner_checking
-                }), style = MaterialTheme.typography.labelMedium,
-                    color = if (issue != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                Text(state, style = MaterialTheme.typography.labelMedium, color = tint)
                 Icon(androidx.compose.ui.res.painterResource(R.drawable.studio_chev), null,
-                    Modifier.padding(start = 8.dp).size(18.dp).rotate(if (pinned) { if (expanded) 90f else -90f } else if (expanded) 90f else 0f))
+                    Modifier.padding(start = 8.dp).size(18.dp).rotate(if (expanded) 90f else 0f))
             }
-            if (expanded && !pinned) {
+            if (expanded) {
                 details()
                 Spacer(Modifier.height(6.dp))
             }

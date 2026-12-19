@@ -66,7 +66,7 @@ internal class BuiltinSources(private val context: Context) {
                     else Files.copy(item, target)
                 } }
                 Files.move(stage, destination, ATOMIC_MOVE)
-            } finally { stage.toFile().deleteRecursively() }
+            } finally { dev.flutterlauncher.home.SharedSources.deleteTree(stage) }
         }
     }
 
@@ -80,10 +80,10 @@ internal class BuiltinSources(private val context: Context) {
                 context.assets.open("default-project.zip").use { ProjectArchive.extract(it, stage) }
                 Files.move(stage, root, ATOMIC_MOVE)
             } finally {
-                if (Files.exists(stage)) stage.toFile().deleteRecursively()
+                if (Files.exists(stage)) dev.flutterlauncher.home.SharedSources.deleteTree(stage)
             }
         }
-        WorkspaceFiles(root)
+        WorkspaceFiles(root.toRealPath()).also { SharedDartPackages(context, it).sync() }
     }
 
     fun write(operation: Int, path: String, after: String, query: String, limit: Int, revisions: Boolean,

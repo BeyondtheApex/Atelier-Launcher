@@ -21,6 +21,8 @@ internal class ProjectsState(private val app: Application) : AndroidViewModel(ap
     private val mode = app.getSharedPreferences("project-launch-mode", Context.MODE_PRIVATE)
     var library by mutableStateOf<ProjectLibrary?>(null)
         private set
+    var refreshCount by mutableIntStateOf(0)
+        private set
     var notice by mutableStateOf("")
         private set
     var runnerProblem by mutableStateOf<Int?>(null)
@@ -54,6 +56,7 @@ internal class ProjectsState(private val app: Application) : AndroidViewModel(ap
                     Triple(inspect(selected), outcome, problem)
                 }
                 library = result.first
+                refreshCount++
                 notice = result.second
                 runnerProblem = result.third
             } catch (cancel: CancellationException) { throw cancel }

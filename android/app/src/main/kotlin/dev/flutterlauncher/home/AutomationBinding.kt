@@ -6,7 +6,8 @@ import android.os.IBinder
 import org.json.JSONObject
 
 internal class AutomationBinding(private val context: Context, private val project: String, private val session: String,
-                                private val mode: String, private val target: String) {
+                                private val mode: String, private val target: String,
+                                private val display: Int = 0) {
     private var endpoint: IBinder? = null
     private var uid = -1
 
@@ -18,12 +19,18 @@ internal class AutomationBinding(private val context: Context, private val proje
             putString("json", body.toString())
         })
 
-    fun attach(peer: IBinder, owner: Int): Boolean {
+    fun update(enabled: Boolean, x: Int = 0, y: Int = 0) {
+        val peer = endpoint ?: return
+        attach(peer, uid, enabled, x, y)
+    }
+
+    fun attach(peer: IBinder, owner: Int, enabled: Boolean = true, x: Int = 0, y: Int = 0): Boolean {
         check(endpoint == null || endpoint == peer)
         uid = owner
         val schema = JSONObject().put("type", "object")
         val result = request("automation.attach", peer, JSONObject().put("name", "automation").put("version", "1")
-            .put("mode", mode).put("target", target).put("parameters", schema).put("returns", schema))
+            .put("mode", mode).put("target", target).put("display", display)
+            .put("enabled", enabled).put("x", x).put("y", y).put("parameters", schema).put("returns", schema))
         if (result == null || result.containsKey("error")) return false
         endpoint = peer
         return true

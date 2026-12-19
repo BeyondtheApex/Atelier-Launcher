@@ -22,7 +22,11 @@ internal object CapabilityReviewDialog {
         },
         reject: Runnable = Runnable {}
     ) {
-        if (version.project() == ProfileStore.BUILTIN) { format(activity, version, { proceed(null) }, reject); return }
+        fun switch(digest: String?) {
+            val window = activity.findViewById<WorkspaceWindow>(R.id.studio_workspace_window)
+            window.desktopSetup.beforeLeaving(version.project() == ProfileStore.BUILTIN) { proceed(digest) }
+        }
+        if (version.project() == ProfileStore.BUILTIN) { format(activity, version, { switch(null) }, reject); return }
         activity.lifecycleScope.launch {
             try {
                 val context = activity.applicationContext
@@ -36,7 +40,7 @@ internal object CapabilityReviewDialog {
                     activity.getString(R.string.formal_confirm_message, version.project(), version.build(), digest),
                     R.string.formal_confirm_accept, R.string.ui_cancel, {
                         reviewCapabilities(activity, version.project(), version.build(), caps,
-                            { format(activity, version, { proceed(digest) }, reject) }, reject)
+                            { format(activity, version, { switch(digest) }, reject) }, reject)
                     }, reject::run)
                 activity.findViewById<WorkspaceWindow>(R.id.studio_workspace_window).confirm(confirm)
             } catch (cancel: CancellationException) { throw cancel }

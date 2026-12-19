@@ -123,10 +123,14 @@ internal class RunnerDartRun private constructor(private val context: Context, p
         val bytes = if (source != null) {
             require(source.length <= 65536)
             source.toByteArray()
+        } else if (project == "builtin") {
+            val files = BuiltinSources(context).workspace()
+            dev.flutterlauncher.home.SharedSources.requireLinkedEdits(files, listOf(mapOf("path" to entry)))
+            requireNotNull(WorkspaceFiles.bytes(files.resolve(entry, false))).also { require(it.size <= 65536) }
         } else {
             require(project != "scratch" && entry != "<source>")
             val drafts = RunnerDrafts(context)
-            val frozen = drafts.freeze(project, drafts.existing(project), false)
+            val frozen = drafts.script(project, entry)
             java.util.zip.ZipInputStream(ParcelFileDescriptor.AutoCloseInputStream(frozen)).use { zip ->
                 var item = zip.nextEntry
                 while (item != null && item.name != entry) item = zip.nextEntry
@@ -256,15 +260,19 @@ internal class RunnerDartRun private constructor(private val context: Context, p
             try {
                 synchronized(this) { check(!stopped) }
                 Files.createDirectory(root)
-                val packages = if (project == "scratch") {
+                val packages = if (project == "scratch" || project == "builtin") {
                     DevelopmentCache.acquireBuiltin(context).also { builtin = it }
                 } else {
                     val drafts = RunnerDrafts(context)
-                    val frozen = drafts.freeze(project, drafts.existing(project), false)
+                    val frozen = drafts.script(project, path)
                     ParcelFileDescriptor.AutoCloseInputStream(frozen).use { ProjectArchive.extract(it, root) }
                     root
                 }
-                val entry = if (path != null) WorkspaceFiles(root).resolve(path, false).also {
+                val entry = if (path != null && project == "builtin") {
+                    val files = WorkspaceFiles(packages)
+                    dev.flutterlauncher.home.SharedSources.requireLinkedEdits(files, listOf(mapOf("path" to path)))
+                    files.resolve(path, false).also { require(path.endsWith(".dart") && Files.isRegularFile(it)) }
+                } else if (path != null) WorkspaceFiles(root).resolve(path, false).also {
                     require(path.endsWith(".dart") && Files.isRegularFile(it))
                 } else Files.createTempFile(root, "session-", ".dart").also { Files.write(it, requireNotNull(source).toByteArray()) }
                 tools = CompilerTools.prepare(context, BuildConfig.DEVICE_COMPILER_ID, BuildConfig.LOCALIZATION_COMPILER_ID)
@@ -416,7 +424,7 @@ internal class RunnerDartRun private constructor(private val context: Context, p
         private val timer = ScheduledThreadPoolExecutor(1).apply { removeOnCancelPolicy = true }
 
         @Synchronized fun start(context: Context, owner: IBinder, id: String, caller: String, project: String, path: String?, source: String?, args: List<String>, mode: String): RunnerDartRun {
-            require(((project == "scratch" && source != null) || UUID.fromString(project).toString() == project) &&
+            require((if (project == "scratch") source != null && path == null else project == "builtin" || UUID.fromString(project).toString() == project) &&
                 (path == null) != (source == null) && mode in setOf("console", "render"))
             require((path?.length ?: 0) <= 1024 && (source?.length ?: 0) <= 65536 &&
                 args.size <= 64 && args.all { it.length <= 2048 && '\u0000' !in it })

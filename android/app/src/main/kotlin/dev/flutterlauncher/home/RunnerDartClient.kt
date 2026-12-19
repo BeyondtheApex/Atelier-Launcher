@@ -39,7 +39,8 @@ internal object RunnerDartClient {
     private val workers = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @JvmStatic fun invoke(context: Context, project: String, caller: String, call: ProjectOperation): Any? {
-        if (project == ProfileStore.BUILTIN) throw HostError("workspace_missing", "请先复制内置项目")
+        if (project == ProfileStore.BUILTIN && !caller.startsWith("agent:"))
+            throw HostError("undeclared", "内置桌面的脚本需要管理会话授权")
         if (call.method == "dart.list") return runBlocking {
             jsonValue(directory(context, project, caller))
         }
@@ -50,6 +51,8 @@ internal object RunnerDartClient {
             if ((path == null) == (source == null) || (path?.length ?: 0) > 1024 || (source?.length ?: 0) > 65536 ||
                 args.size > 64 || args.any { it.length > 2048 || '\u0000' in it })
                 throw HostError("invalid_argument", "请选择一个 Dart 文件或输入一段 Dart 程序")
+            if (project == ProfileStore.BUILTIN && path != null && !path.startsWith("packages/"))
+                throw HostError("invalid_argument", "只能执行已授权源码包中的脚本")
             if (project == "scratch" && path != null) throw HostError("invalid_argument", "无项目运行需要提供 source")
             val mode = call.argument<String>("mode") ?: "console"
             val requestId = call.argument<String>("requestId")

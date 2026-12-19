@@ -36,12 +36,17 @@ internal class AgentTurnTools(private val context: Context, private val store: A
         record = null
     }
     private fun mayInvoke(s: AgentStore.Session, project: String, name: String): Boolean {
-        if (project == ProfileStore.BUILTIN && name in listOf(AutomationTools.TARGETS, AutomationTools.MEDIA))
-            return s.managed && s.projects.has(project) && profile().source
-        if (name in AutomationTools.names) return s.managed && project != ProfileStore.BUILTIN &&
-            s.projects.optString(project) == "edit" && profile().source &&
-            (name != AutomationTools.SCRIPT || profile().logs &&
-                s.tools.containsAll(listOf(AutomationTools.CONTROL, "dart.start", "dart.read", "dart.cancel")))
+        if (name in SourceTools.names) {
+            val access = s.projects.optString(project)
+            return s.managed && profile().tools && SourceTools.allowed(name, access, project == ProfileStore.BUILTIN)
+        }
+        if (project == ProfileStore.BUILTIN && name == "files.applyPatch")
+            return s.managed && s.projects.optString(project) == "edit" && profile().tools && profile().source
+        if (name in AutomationTools.names || project == ProfileStore.BUILTIN && name in RunnerDartClient.toolNames) {
+            val config = profile()
+            return AutomationTools.runtimeAllowed(project, s.projects.optString(project), s.managed,
+                config.tools, config.source, config.logs, s.tools, name)
+        }
         if (name in GitAgentTools.names) return s.managed && project != ProfileStore.BUILTIN &&
             GitAgentTools.allowed(name, s.projects.optString(project))
         if (project == "scratch") return s.managed && s.projects.length() == 0 && name in RunnerDartClient.toolNames
@@ -66,6 +71,7 @@ internal class AgentTurnTools(private val context: Context, private val store: A
         result.addAll(AgentHostTools.panelTools.filter { panelAllowed(s, it) })
         result.addAll((GitAgentTools.names + AutomationTools.names).filter { name -> panelAllowed(s, name) && s.projects.keys().asSequence().any { mayInvoke(s, it, name) } })
         if (catalog(s).length() > 0) result.add(DartAgentTools.INVOKE)
+        result.addAll(SourceTools.names.filter { name -> name in s.tools && s.projects.keys().asSequence().any { mayInvoke(s, it, name) } })
         return result
     }
     fun grants(): String? {
@@ -144,11 +150,28 @@ internal class AgentTurnTools(private val context: Context, private val store: A
             if (name == "files.diff") args.put("hunks", true)
             val receipt = if (name == "files.applyPatch") java.util.UUID.randomUUID().toString() else null
             val value = if (name in AutomationTools.names) {
+                if (name == AutomationTools.SCRIPT && args.has("path")) {
+                    val origin = args.optString("scriptProject", target)
+                    fun canRead(): Boolean {
+                        val live = current()
+                        return !cancelled() && live.managed && live.projects.has(origin) &&
+                            "files.read" in live.tools && mayInvoke(live, origin, "files.read") && profile().source
+                    }
+                    if (!canRead()) fail("undeclared", R.string.agent_err_delegate)
+                    val path = args.getString("path")
+                    if (args.has("source") || !path.endsWith(".dart")) throw HostError("invalid_argument", "Provide one .dart path or source")
+                    val file = RunnerSourceClient.read(context, origin, ProjectOperation("files.read", mapOf("path" to path))) as Map<*, *>
+                    if (!canRead()) fail("undeclared", R.string.agent_err_revoked)
+                    val body = file["text"] as? String ?: throw HostError("invalid_argument", "Script file not found")
+                    args.remove("path")
+                    args.remove("scriptProject")
+                    args.put("source", body)
+                    item.put("scriptProject", origin).put("path", path)
+                }
                 AutomationTools.invoke(context, target, name, args, "agent:" + session.id, true) { operation ->
-                    val current = current()
-                    !cancelled() && current.managed && (current.projects.optString(target) == "edit" ||
-                        target == ProfileStore.BUILTIN && current.projects.has(target) && operation in listOf(AutomationTools.TARGETS, AutomationTools.MEDIA)) &&
-                        operation in current.tools && profile().let { it.tools && it.source && (name != AutomationTools.SCRIPT || it.logs) }
+                    val live = current()
+                    !cancelled() && live.managed && operation in live.tools && mayInvoke(live, target, name) &&
+                        mayInvoke(live, target, operation)
                 }
             } else if (name in GitAgentTools.names) {
                 if (!panelAllowed(s, name)) fail("undeclared", R.string.agent_err_delegate)

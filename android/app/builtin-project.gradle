@@ -47,6 +47,7 @@ def archive = tasks.register('bundleBuiltinProject', Zip) {
     reproducibleFileOrder = true
     duplicatesStrategy = DuplicatesStrategy.FAIL
     from(generated)
+    from(new File(workspace, 'default-project')) { include 'README.md' }
     from(workspace) { include 'assets/**', 'l10n.yaml', 'pubspec.lock', 'launcher.json' }
     packages.each { pkg ->
         // Portable project ZIPs preserve files only. A native-only package still needs its lib/ URI.

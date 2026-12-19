@@ -145,7 +145,7 @@ class LauncherLinkActivity : ComponentActivity() {
         }
         val issue = if (paired && status != "offline") LauncherLink.runnerHint(status) else null
         RunnerPage(issue, probe = issue == null) {
-            LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(Modifier.fillMaxSize().padding(16.dp), contentPadding = PaddingValues(bottom = 60.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     Text(stringResource(when {
                         !paired -> R.string.link_unpaired

@@ -41,7 +41,7 @@ internal object PreviewCapture {
     }
 
     @JvmStatic @Throws(IOException::class)
-    fun save(context: Context, project: String, engine: FlutterEngine, maxEdge: Int): Map<String, Any> {
+    fun save(context: Context, project: String, engine: FlutterEngine, maxEdge: Int, session: String? = null): Map<String, Any> {
         if (maxEdge !in 128..1600) throw HostError("invalid_argument", "预览图长边可设为 128 至 1600 像素")
         val pending = CompletableFuture<Frame>()
         Handler(Looper.getMainLooper()).post {
@@ -76,8 +76,12 @@ internal object PreviewCapture {
                 val canvas = Canvas(bitmap)
                 canvas.scale(bitmap.width.toFloat() / crop.width(), bitmap.height.toFloat() / crop.height())
                 canvas.translate(-crop.left.toFloat(), -crop.top.toFloat())
-                val background = wallpaper(context, frame, canvas)
-                canvas.drawBitmap(original, null, Rect(0, 0, original.width, original.height), Paint(Paint.FILTER_BITMAP_FLAG))
+                val layers = session?.let { CaptureLayers.attachment(context, project, it, "auto", true, scale) }
+                val background = layers?.second ?: wallpaper(context, frame, canvas)
+                try {
+                    canvas.drawBitmap(layers?.first ?: original, null, Rect(0, 0, original.width, original.height),
+                        Paint(Paint.FILTER_BITMAP_FLAG))
+                } finally { layers?.first?.recycle() }
                 val directory = Files.createDirectories(directory(context, project).toPath())
                 val file = directory.resolve("${UUID.randomUUID()}.png")
                 val temp = Files.createTempFile(directory, ".capture-", ".tmp")

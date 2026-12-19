@@ -20,13 +20,86 @@ internal class AgentPanelState(private val activity: Activity, val scope: AgentO
     private val lifetime = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val prefs = activity.getSharedPreferences("agent-panels", 0)
     private val key = if (scope.nativePanel) "native-session" else scope.project + "/" + scope.mode + "/" + scope.tools.hashCode()
-    val allowed = if (scope.nativePanel) HostOperations.get(activity).agentTools + AgentHostTools.panelTools + GitAgentTools.names + AutomationTools.names else scope.tools
+    val allowed = if (scope.nativePanel) HostOperations.get(activity).agentTools + SourceTools.names + AgentHostTools.panelTools + GitAgentTools.names + AutomationTools.names else scope.tools
     var models by mutableStateOf(emptyList<ModelStore.Profile>())
     private var modelId by mutableStateOf<String?>(null)
     private var modelVersion = 0
     private val modelLock = kotlinx.coroutines.sync.Mutex()
     private var preferredId by mutableStateOf<String?>(null)
     val defaultModel get() = models.find { it.id == preferredId } ?: models.firstOrNull()
+    val scriptTools = setOf("dart.start", "dart.reload", AutomationTools.SCRIPT)
+    var skipScriptNotice: Boolean
+        get() = prefs.getBoolean("skip-runner-notice", false)
+        set(value) { prefs.edit().putBoolean("skip-runner-notice", value).apply() }
+    private val defaultsKey = "$key/default-tools"
+    private fun readDefaultTools(): List<String> =
+        prefs.getStringSet(defaultsKey, null)?.filter { it in allowed || scope.nativePanel && DartAgentTools.provided(it) }
+            ?.sorted() ?: scope.tools.distinct().filterNot { it in scriptTools }
+    var defaultTools by mutableStateOf(readDefaultTools())
+        private set
+    var preferences by mutableStateOf(AgentPreferences())
+        private set
+    var configuring by mutableStateOf(false)
+        private set
+    val canConfigure get() = !sending && !running && !undoBusy && !configuring && loaded &&
+        (session == null || scope.nativePanel && modelId != null)
+    private var localModel = false
+    private var localTools = false
+    val effort get() = model?.let { preferences.effort(it.id, if (session == null) it.effort else "") }.orEmpty()
+    val selection get() = if (session == null) tools.toList() else preferences.selection(tools.toList())
+
+    fun saveDefaultTools(selected: List<String>) {
+        defaultTools = selected.distinct()
+        prefs.edit().putStringSet(defaultsKey, defaultTools.toSet()).apply()
+        if (session == null && !localTools) {
+            tools.clear(); tools.addAll(defaultTools)
+        }
+    }
+
+    fun defaultEffort(value: String) {
+        val current = defaultModel ?: return
+        modelVersion++
+        models = models.map { if (it.id == current.id) it.copy(effort = value) else it }
+        launch {
+            withContext(NonCancellable) {
+                modelLock.withLock { withContext(Dispatchers.IO) { ModelStore(activity).use { it.setEffort(current.id, value) } } }
+            }
+        }
+    }
+
+    fun configureChat(profile: ModelStore.Profile, level: String, selected: List<String>, changedTools: Boolean = false) {
+        if (!canConfigure) return
+        val id = session
+        if (id == null) {
+            if (changedTools) localTools = true else localModel = true
+            modelId = profile.id
+            preferences = preferences.update(profile.id, level, selected)
+            tools.clear()
+            tools.addAll(selected)
+            return
+        }
+        val args = JSONObject().put("session", id).put("profile", profile.id).put("binding", profile.binding())
+            .put("settingsVersion", preferences.version).put("effort", level).put("selection", JSONArray(selected))
+        configuring = true
+        permissionsVersion++
+        poll?.cancel()
+        launch {
+            try {
+                val result = permissionLock.withLock { call("agent.settings", args) }
+                if (session == id) readSettings(result)
+            } finally {
+                configuring = false
+                refresh()
+            }
+        }
+    }
+
+    private fun readSettings(page: JSONObject) {
+        modelId = page.getString("profile")
+        preferences = AgentPreferences(page.optJSONObject("preferences") ?: JSONObject())
+        tools.clear(); tools.addAll(AgentStore.strings(page.getJSONArray("tools")))
+    }
+
     fun chooseModel(profile: ModelStore.Profile) {
         if (sending) return
         preferredId = profile.id
@@ -38,11 +111,11 @@ internal class AgentPanelState(private val activity: Activity, val scope: AgentO
                 }
             }
         }
-        if (session == null) modelId = profile.id
+        if (session == null && !localModel) modelId = profile.id
     }
     val model get() = models.find { it.id == modelId }
-    val projects = mutableStateMapOf(scope.project to if (scope.project == ProfileStore.BUILTIN) "read" else "edit")
-    val tools = mutableStateListOf<String>().apply { addAll(scope.tools) }
+    val projects = mutableStateMapOf(scope.project to "edit")
+    val tools = mutableStateListOf<String>().apply { addAll(defaultTools) }
     var projectNames by mutableStateOf(emptyMap<String, String>())
     var toolNames by mutableStateOf(emptyMap<String, String>())
         private set
@@ -83,7 +156,7 @@ internal class AgentPanelState(private val activity: Activity, val scope: AgentO
     var historyLoading by mutableStateOf(false)
 
     fun locatePoint(point: JSONObject) {
-        if (!scope.nativePanel || undoBusy || sending || imageBusy) return
+        if (!scope.nativePanel || configuring || undoBusy || sending || imageBusy) return
         val id = point.optString("session").ifEmpty { session ?: return }
         if (id != session) select(id)
         tab = "chat"
@@ -112,7 +185,7 @@ internal class AgentPanelState(private val activity: Activity, val scope: AgentO
 
     fun checkpoint(op: String, payload: JSONObject) {
         val id = session ?: return
-        if (undoBusy || imageBusy || sending || running) return
+        if (configuring || undoBusy || imageBusy || sending || running) return
         val args = JSONObject(payload.toString()).put("session", id)
         if (!args.has("last")) args.put("last", cursor)
         pointPreview = null
@@ -153,7 +226,7 @@ internal class AgentPanelState(private val activity: Activity, val scope: AgentO
     fun undo(turnId: String, edit: Boolean, preview: JSONObject? = null) {
         val id = session ?: return
         val entry = turns[turnId] ?: return
-        if (sending || running || undoBusy || imageBusy) return
+        if (configuring || sending || running || undoBusy || imageBusy) return
         if (edit && (text.isNotBlank() || photos.isNotEmpty())) {
             notice = activity.getString(R.string.agent_edit_draft)
             return
@@ -252,7 +325,11 @@ internal class AgentPanelState(private val activity: Activity, val scope: AgentO
             projectNames = data.second
             title = activity.getString(R.string.project_mode, projectNames[scope.project] ?: scope.project, scope.modeLabel(activity))
             if (version == modelVersion) preferredId = data.first.second
-            if (session == null) modelId = defaultModel?.id
+            defaultTools = readDefaultTools()
+            if (session == null) {
+                if (!localModel) modelId = defaultModel?.id
+                if (!localTools) { tools.clear(); tools.addAll(defaultTools) }
+            }
             loaded = true
             refresh()
         }
@@ -282,7 +359,7 @@ internal class AgentPanelState(private val activity: Activity, val scope: AgentO
         JSONObject(response.getString("json") ?: throw HostError("unavailable", activity.getString(R.string.ui_model_service_unavailable)))
     }
     fun select(id: String?) {
-        if (sending || undoBusy) return
+        if (sending || undoBusy || configuring) return
         saveDraft()
         resetSelection(id)
         if (id == null) {
@@ -291,7 +368,7 @@ internal class AgentPanelState(private val activity: Activity, val scope: AgentO
                 val saved = modelLock.withLock {
                     withContext(Dispatchers.IO) { ModelStore(activity).use { it.defaultModel() } }
                 }
-                if (version == modelVersion && session == null && !sending) {
+                if (version == modelVersion && session == null && !sending && !localModel) {
                     preferredId = saved
                     modelId = defaultModel?.id
                 }
@@ -315,8 +392,12 @@ internal class AgentPanelState(private val activity: Activity, val scope: AgentO
         session = id; cursor = 0; turn = ""
         order.clear(); turns.clear(); budget.reset()
         projects.clear()
-        projects[scope.project] = if (scope.project == ProfileStore.BUILTIN) "read" else "edit"
-        tools.clear(); tools.addAll(scope.tools)
+        projects[scope.project] = "edit"
+        preferences = AgentPreferences()
+        localModel = false
+        localTools = false
+        defaultTools = readDefaultTools()
+        tools.clear(); tools.addAll(defaultTools)
         modelId = if (id == null) defaultModel?.id else null
     }
     fun refresh() {
@@ -332,11 +413,10 @@ internal class AgentPanelState(private val activity: Activity, val scope: AgentO
                     notice = e.localizedMessage.orEmpty(); delay(2000); continue
                 }
                 if (version != permissionsVersion) continue
-                modelId = page.getString("profile")
+                readSettings(page)
                 owner = page.optString("imageOwner", scope.project)
                 val grants = page.getJSONObject("projects")
                 projects.clear(); grants.keys().forEach { projects[it] = grants.getString(it) }
-                tools.clear(); tools.addAll(AgentStore.strings(page.getJSONArray("tools")))
                 turn = page.getString("turn"); running = page.getString("state") in setOf("queued","running")
                 val events = page.getJSONArray("items")
                 var replay = false
@@ -395,14 +475,18 @@ internal class AgentPanelState(private val activity: Activity, val scope: AgentO
     fun send(task: String = text.trim().ifEmpty { if (photos.isEmpty()) "" else activity.getString(R.string.agent_inspect_image) },
              resume: String? = null) {
         val selected = model ?: return
-        if (undoBusy || imageBusy || incompatibleImages || sending || running || task.isBlank() || resume != null && turn != resume) return
+        if (configuring || undoBusy || imageBusy || incompatibleImages || sending || running || task.isBlank() || resume != null && turn != resume) return
         val create = session == null
         val id = session ?: UUID.randomUUID().toString()
         val nonce = resume ?: UUID.randomUUID().toString()
         val input = JSONObject().put("session", id).put("turn", nonce).put("task", task)
         if (resume != null) input.put("resume", true)
         else AgentAttachments.put(input, photos)
-        if (create) input.put("profile", selected.id).put("tools", JSONArray(if (selected.tools) tools.toList() else emptyList()))
+        if (scope.nativePanel) {
+            if (create) input.put("effort", effort).put("binding", selected.binding()).put("selection", JSONArray(selection))
+            else input.put("settingsVersion", preferences.version)
+        }
+        if (create) input.put("profile", selected.id).put("tools", JSONArray(if (selected.tools) selection else emptyList()))
             .put("projects", JSONObject(projects.toMap()))
         sending = true
         launch {
@@ -421,7 +505,7 @@ internal class AgentPanelState(private val activity: Activity, val scope: AgentO
     fun stop() { val args = JSONObject().put("session",session).put("turn",turn); launch { call("agent.cancel",args); refresh() } }
     fun permissions() {
         val id = session ?: return
-        val args = JSONObject().put("session",id).put("projects",JSONObject(projects.toMap())).put("tools",JSONArray(tools.toList()))
+        val args = JSONObject().put("session",id).put("projects",JSONObject(projects.toMap())).put("settingsVersion", preferences.version)
         permissionsVersion++
         launch {
             permissionLock.lock()
@@ -435,12 +519,10 @@ internal class AgentPanelState(private val activity: Activity, val scope: AgentO
         toolNames = emptyMap()
         launch {
             try {
-            val names = allowed.filter { it in HostOperations.get(activity).agentTools }.associateWith { it }.toMutableMap()
-            if (scope.nativePanel) AgentHostTools.panelTools.forEach { names[it] = it }
-            if (scope.nativePanel) (GitAgentTools.names + AutomationTools.names).forEach { names[it] = it }
+            val names = allowed.associateWith { it }.toMutableMap()
             allowed.filter(DartAgentTools::provided).forEach { names[it] = it.substringAfterLast(':') }
             if (scope.nativePanel) {
-                tools.filter(DartAgentTools::provided).forEach { names[it] = it + " · " + activity.getString(R.string.agent_offline) }
+                (selection + defaultTools).filter(DartAgentTools::provided).forEach { names[it] = it + " · " + activity.getString(R.string.agent_offline) }
                 val items = call("agent.catalog",JSONObject()).getJSONArray("items")
                 for (i in 0 until items.length()) {
                     val d = items.getJSONObject(i)

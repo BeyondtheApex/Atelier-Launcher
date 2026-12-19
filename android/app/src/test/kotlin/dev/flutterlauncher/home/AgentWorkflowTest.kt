@@ -16,6 +16,28 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class AgentWorkflowTest {
+    @Test(timeout = 30000) fun completesLongToolSequenceWithoutManualContinuation() = runBlocking {
+        val tool = TestBlankTool("files__read")
+        var completed = 0
+        val mock = getMockExecutor {
+            repeat(100) { page ->
+                mockLLMToolCall(tool, TestBlankTool.Args("page-$page")) onCondition { completed == page }
+            }
+            mockLLMAnswer("All pages read").asDefaultResponse
+        }
+        val agent = AIAgent(
+            promptExecutor = mock,
+            strategy = launcherWorkflow { false },
+            agentConfig = launcherAgentConfig(prompt("test") {},
+                LLModel(LLMProvider.OpenAI, "test", listOf(LLMCapability.Tools))),
+            toolRegistry = ToolRegistry.builder().apply { tool(tool) }.build()
+        ) {
+            handleEvents { onToolCallCompleted { completed++ } }
+        }
+        assertEquals("All pages read", agent.run("Read 100 pages"))
+        assertEquals(100, completed)
+    }
+
     @Test fun sendsEveryImageInOrderWithTheUserPrompt() = runBlocking {
         val photos = listOf("YQ==", "Yg==", "Yw==", "ZA==", "ZQ==", "Zg==").map {
             KoogRuntime.image("data:image/jpeg;base64,$it")

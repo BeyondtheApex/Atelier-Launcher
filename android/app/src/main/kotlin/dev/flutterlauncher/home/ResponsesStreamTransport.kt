@@ -22,19 +22,68 @@ internal class IncompleteResponse(val reason: String?) : RuntimeException()
 internal fun launcherOpenAIClient(
     key: String, settings: OpenAIClientSettings, factory: KoogHttpClient.Factory,
     responses: Boolean, schemas: OpenAICompatibleToolDescriptorSchemaGenerator,
-    report: (Map<String, Long>) -> Unit = {}
+    report: (Map<String, Long>) -> Unit = {}, effort: String = ""
 ): OpenAILLMClient {
-    if (!responses) return OpenAILLMClient(key, settings, factory, toolsConverter = schemas)
     val wrappedFactory = object : KoogHttpClient.Factory {
         override fun create(clientName: String, baseUrl: String, headers: Map<String, String>, queryParameters: Map<String, String>,
                             requestTimeoutMillis: Long, connectTimeoutMillis: Long, socketTimeoutMillis: Long, json: Json): KoogHttpClient {
             val transport = factory.create(clientName, baseUrl, headers, queryParameters, requestTimeoutMillis,
                 connectTimeoutMillis, socketTimeoutMillis, json)
-            return ResponsesTransport(transport, settings.responsesAPIPath, json, report)
+            val wire = AgentModelTransport(transport, json, responses, effort, report)
+            return if (responses) ResponsesTransport(wire, settings.responsesAPIPath, json, report) else wire
         }
     }
     val transport = AbstractOpenAILLMClient.createConfiguredHttpClient(key, settings, wrappedFactory, "OpenAILLMClient")
     return OpenAILLMClient(settings, transport, toolsConverter = schemas)
+}
+
+// Koog serializes the same typed request for streaming and ordinary calls. Extend
+// that JSON only for explicit overrides so compatible endpoints retain their defaults.
+@OptIn(InternalSerializationApi::class)
+private class AgentModelTransport(
+    private val client: KoogHttpClient, private val json: Json, private val responses: Boolean,
+    private val effort: String, private val report: (Map<String, Long>) -> Unit
+) : KoogHttpClient by client {
+    private fun <T : Any> body(request: T, type: KClass<T>): String {
+        val encoded = if (request is String) json.parseToJsonElement(request)
+            else json.encodeToJsonElement(type.serializer(), request)
+        return AgentReasoning.encode(encoded.jsonObject, responses, effort).toString()
+    }
+
+    private fun record(response: JsonObject) {
+        val usage = response["usage"] as? JsonObject ?: return
+        AgentReasoning.tokens(usage)?.let { report(mapOf("reasoning_tokens" to it)) }
+    }
+
+    override suspend fun <T : Any, R : Any> post(
+        path: String, requestBody: T, requestBodyType: KClass<T>, responseType: KClass<R>,
+        parameters: Map<String, String>, headers: Map<String, String>
+    ): R {
+        val result = if (effort.isEmpty())
+            client.post(path, requestBody, requestBodyType, JsonObject::class, parameters, headers)
+        else client.post(path, body(requestBody, requestBodyType), String::class, JsonObject::class, parameters, headers)
+        if (!responses) record(result)
+        return when (responseType) {
+            JsonObject::class -> responseType.java.cast(result)
+            String::class -> responseType.java.cast(result.toString())
+            else -> json.decodeFromJsonElement(responseType.serializer(), result)
+        }
+    }
+
+    override fun <T : Any, R : Any, O : Any> sse(
+        path: String, requestBody: T, requestBodyType: KClass<T>, dataFilter: (String?) -> Boolean,
+        decodeStreamingResponse: (String) -> R, processStreamingChunk: (R) -> O?,
+        parameters: Map<String, String>, headers: Map<String, String>
+    ): Flow<O> {
+        val decode: (String) -> R = { raw ->
+            if (!responses && raw.contains("\"usage\"")) (json.parseToJsonElement(raw) as? JsonObject)?.let(::record)
+            decodeStreamingResponse(raw)
+        }
+        return if (effort.isEmpty()) client.sse(path, requestBody, requestBodyType, dataFilter, decode,
+            processStreamingChunk, parameters, headers)
+        else client.sse(path, body(requestBody, requestBodyType), String::class, dataFilter, decode,
+            processStreamingChunk, parameters, headers)
+    }
 }
 
 /** Adapts Responses message items to the text completion representation consumed by Koog 1.3.0. */
@@ -53,7 +102,7 @@ private class ResponsesTransport(
                 (usage[field] as? JsonPrimitive)?.longOrNull?.takeIf { it >= 0 }?.let { put(key, it) }
             }
         }
-        report(counts)
+        report(AgentReasoning.tokens(usage)?.let { counts + ("reasoning_tokens" to it) } ?: counts)
         val complete = counts.size == 3
                 && (usage["input_tokens_details"] as? JsonObject)?.get("cached_tokens")?.let { (it as? JsonPrimitive)?.longOrNull } != null
                 && (usage["output_tokens_details"] as? JsonObject)?.get("reasoning_tokens")?.let { (it as? JsonPrimitive)?.longOrNull } != null

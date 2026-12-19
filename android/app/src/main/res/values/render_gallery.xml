@@ -1,6 +1,11 @@
 <resources>
     <string name="render_gallery">Renders and recordings</string>
-    <string name="render_hint">View images and videos or save to gallery</string>
+    <string name="render_hint">View, export or delete project images and videos</string>
+    <string name="render_delete_label">Delete %1$s</string>
+    <string name="render_delete_title">Delete file from project?</string>
+    <string name="render_delete_message">“%1$s” will be permanently deleted. Copies saved to your device will be kept.</string>
+    <string name="render_delete_failed">Could not delete file. Refresh and try again.</string>
+    <string name="render_deleted">Deleted from project</string>
     <string name="render_empty">Images and videos saved by this project will appear here.</string>
     <string name="render_failed">Unable to load. Tap refresh to try again.</string>
     <string name="render_save">Save to device</string>

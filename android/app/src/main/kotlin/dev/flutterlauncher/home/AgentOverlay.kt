@@ -54,7 +54,7 @@ internal class AgentOverlay : Application.ActivityLifecycleCallbacks {
     companion object {
         private val entries = IdentityHashMap<Activity, Entry>()
         @JvmStatic fun scope(context: Context, project: String, profile: String?, mode: Mode) = Scope(project, profile, mode,
-            (if (project == ProfileStore.BUILTIN) ProjectTools.BUILTIN_READ + listOf(AutomationTools.TARGETS, AutomationTools.MEDIA) else HostOperations.get(context).agentTools + GitAgentTools.names + AutomationTools.names) + AgentHostTools.panelTools, true)
+            (if (project == ProfileStore.BUILTIN) ProjectTools.BUILTIN_READ + listOf("packages.shared", "packages.createShared", "files.applyPatch") + AutomationTools.builtinRuntime else HostOperations.get(context).agentTools + SourceTools.names + GitAgentTools.names + AutomationTools.names) + AgentHostTools.panelTools, true)
 
         @JvmStatic fun keyboardWindow(activity: Activity): View =
             entries[activity]?.panel?.takeIf { it.isOpen }?.decor() ?: activity.window.decorView

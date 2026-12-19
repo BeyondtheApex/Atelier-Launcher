@@ -18,6 +18,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 
 class ManagerActivity : ComponentActivity() {
     private val model by lazy { ViewModelProvider(this)[ProjectsState::class.java] }
@@ -54,10 +57,11 @@ class ManagerActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         replaceId = savedInstanceState?.getString("replaceId")
         exportId = savedInstanceState?.getString("exportId")
+        reading = savedInstanceState?.getString("reading")
         naming = savedInstanceState?.getBoolean("naming") == true
         shell = WorkspaceWindow(this) { Screen() }
         if (selected == null) {
-            shell.subtitle(R.string.workspace_intro)
+            shell.subtitle(R.string.gallery_intro)
             shell.action(R.drawable.studio_computer, R.string.launcher_link_title, false) { go(LauncherLinkActivity::class.java) }
             shell.action(R.drawable.studio_plus, R.string.workspace_new, true) {
                 choose(R.string.workspace_new, listOf(
@@ -83,6 +87,7 @@ class ManagerActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
         outState.putString("replaceId", replaceId)
         outState.putString("exportId", exportId)
+        outState.putString("reading", reading)
         outState.putBoolean("naming", naming)
     }
 
@@ -149,6 +154,48 @@ class ManagerActivity : ComponentActivity() {
         else selectBuild(item, false)
     }
 
+    private fun setStartup(entry: ProjectItem) {
+        val source = entry.source ?: return selectBuild(entry, true)
+        lifecycleScope.launch {
+            try {
+                // The gallery intentionally omits build receipts. Load only the chosen project.
+                val ready = withContext(Dispatchers.IO) {
+                    val builds = ProjectCompiler(applicationContext).compatibleBuilds(source).use { stream ->
+                        stream.filter { OutputTargets.build(it.receipt.parent).has(OutputTargets.HOME) }
+                            .iterator().asSequence().toList()
+                    }
+                    if (builds.isEmpty() && !PreviewLayers.targets(applicationContext, entry.id, null).has(OutputTargets.HOME))
+                        null else entry.copy(builds = builds)
+                }
+                if (ready == null) android.widget.Toast.makeText(this@ManagerActivity, R.string.gallery_no_home, android.widget.Toast.LENGTH_LONG).show()
+                else selectBuild(ready, true)
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { android.widget.Toast.makeText(this@ManagerActivity, R.string.ui_operation_failed, android.widget.Toast.LENGTH_LONG).show() }
+        }
+    }
+
+    private fun quickActions(entry: ProjectItem): List<GalleryAction> = buildList {
+        add(GalleryAction(R.drawable.studio_phone, R.string.ui_set_as_startup_desktop) { setStartup(entry) })
+        if (entry.source != null) {
+            add(GalleryAction(R.drawable.studio_play, R.string.studio_launch) {
+                go(ManagerActivity::class.java, entry.id) { it.putExtra("launchPreview", true) }
+            })
+            add(GalleryAction(R.drawable.studio_terminal, R.string.ui_build_and_debug) {
+                go(ManagerActivity::class.java, entry.id) { it.putExtra("builds", true) }
+            })
+            add(GalleryAction(R.drawable.studio_git, if (entry.repository) R.string.git_manage else R.string.git_init) {
+                go(GitActivity::class.java, entry.id) { it.putExtra("name", entry.name) }
+            })
+        }
+        add(GalleryAction(R.drawable.studio_gallery, R.string.render_gallery) {
+            go(RenderGalleryActivity::class.java, entry.id) { it.putExtra("name", entry.name) }
+        })
+        add(GalleryAction(R.drawable.studio_file, R.string.gallery_readme) { reading = entry.id })
+        add(GalleryAction(R.drawable.studio_info, R.string.gallery_details) { go(ManagerActivity::class.java, entry.id) })
+    }
+
+    private var reading by mutableStateOf<String?>(null)
+
     @Composable private fun Screen() {
         val data = model.library
         val item = data?.items?.find { it.id == selected }
@@ -185,44 +232,34 @@ class ManagerActivity : ComponentActivity() {
             model.openedProject?.let { id -> model.openedProject = null; go(ManagerActivity::class.java, id) }
         }
         RunnerPage(model.runnerProblem, probe = selected == null, showStatus = selected == null || model.runnerProblem != null) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Column(Modifier.fillMaxSize()) {
                 if (model.busy && data == null) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (model.notice.isNotEmpty()) Text(model.notice)
+                if (model.notice.isNotEmpty()) Text(model.notice,
+                    Modifier.heightIn(max = 76.dp).verticalScroll(rememberScrollState()).padding(10.dp))
                 if (data == null && !model.busy) TextButton(onClick = { model.refresh(selected) }) { Text(stringResource(R.string.ui_reload_projects)) }
-                if (data != null && selected == null) WorkspaceSection(R.string.workspace_library) {
-                    val names = data.items.groupingBy { it.name }.eachCount()
-                    for (entry in data.items) {
-                        val name = entry.name + if ((names[entry.name] ?: 0) > 1) " · " + entry.id.take(8) else ""
-                        val detail = if (entry.published != null) stringResource(R.string.formal_saved_build, entry.published.build().take(8))
-                            else if (entry.source == null) stringResource(R.string.studio_builtin_summary, entry.profiles)
-                            else stringResource(R.string.studio_project_summary, entry.files, entry.profiles)
-                        val origin = if (entry.source == null) "" else stringResource(if (entry.repository) R.string.git_repo else R.string.git_local) + " · "
-                        WorkspaceRow(if (entry.repository) R.drawable.studio_git else R.drawable.studio_layers, name, origin + detail, { go(ManagerActivity::class.java, entry.id) },
-                            if (data.current.project() == entry.id) stringResource(R.string.workspace_active) else if (entry.jit) "JIT" else "AOT")
+                if (data != null && selected == null) {
+                    val extras = buildList<Pair<String, () -> Unit>> {
+                        data.damaged.forEach { id -> add(getString(R.string.ui_repair_project) + id.take(8) to {
+                            go(WorkspaceHistoryActivity::class.java, id)
+                        }) }
+                        data.previous?.let { prior -> add(action(R.string.ui_switch_to_previous_desktop) {
+                            CapabilityReviewDialog.reviewDesktopSwitch(this@ManagerActivity, prior)
+                        }) }
+                        data.previousWallpaper?.let { prior -> add(action(R.string.previous_wallpaper) {
+                            WallpaperDeployment.review(this@ManagerActivity, prior.project(), prior.build())
+                        }) }
                     }
-                    data.damaged.forEach { id -> WorkspaceRow(R.drawable.studio_clock, stringResource(R.string.ui_repair_project) + id.take(8), "", {
-                        go(WorkspaceHistoryActivity::class.java, id)
-                    }) }
+                    ProjectGallery(data, model.refreshCount, reading != null, extras, ::quickActions)
                 } else if (item != null && data != null) {
-                    if (builds) History(item, data.history) else Details(item, data)
-                }
-                if (selected == null && (data?.previous != null || data?.previousWallpaper != null)) {
-                    WorkspaceSection(R.string.workspace_previous) {
-                        data.previous?.let { prior ->
-                            TextButton(onClick = { CapabilityReviewDialog.reviewDesktopSwitch(this@ManagerActivity, prior) }) {
-                                Text(stringResource(R.string.ui_switch_to_previous_desktop))
-                            }
-                        }
-                        data.previousWallpaper?.let { prior ->
-                            TextButton(onClick = { WallpaperDeployment.review(this@ManagerActivity, prior.project(), prior.build()) }) {
-                                Text(stringResource(R.string.previous_wallpaper))
-                            }
-                        }
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        if (builds) History(item, data.history) else Details(item, data)
+                        Spacer(Modifier.height(64.dp))
                     }
                 }
-                if (selected != null && model.runnerProblem == null) Spacer(Modifier.height(58.dp))
             }
         }
+        data?.items?.find { it.id == reading }?.let { ProjectReadme(it) { reading = null } }
         options?.let { (title, choices) ->
             WorkspaceDialog(onDismissRequest = { options = null }, title = { Text(title) }, text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) { choices.forEach { (label, act) ->
@@ -240,6 +277,9 @@ class ManagerActivity : ComponentActivity() {
     }
 
     @Composable private fun Details(item: ProjectItem, data: ProjectLibrary) {
+        WorkspaceSection(R.string.gallery_details) {
+            Entry(R.drawable.studio_file, R.string.gallery_readme, stringResource(R.string.gallery_readme_hint)) { reading = item.id }
+        }
         if (item.source != null) WorkspaceSection(R.string.git_title) {
             Entry(R.drawable.studio_git, if (item.repository) R.string.git_manage else R.string.git_init,
                 stringResource(if (item.repository) R.string.git_hint else R.string.git_init_hint)) {
@@ -307,6 +347,11 @@ class ManagerActivity : ComponentActivity() {
                     if (version != null && version.build().isNotEmpty()) it.putExtra("build", version.build())
                     if (item.published != null) it.putExtra("formalOnly", true)
                 }
+            }
+        }
+        if (item.source == null) WorkspaceSection(R.string.shared_title) {
+            Entry(R.drawable.studio_box, R.string.ui_project_dependencies, stringResource(R.string.source_edit)) {
+                go(PackagesActivity::class.java, ProfileStore.BUILTIN)
             }
         }
         if (item.source != null) WorkspaceSection(R.string.ui_project_source) {

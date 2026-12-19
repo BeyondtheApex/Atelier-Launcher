@@ -12,21 +12,30 @@ import androidx.compose.ui.unit.*
 import androidx.compose.ui.text.style.TextOverflow
 import org.json.JSONObject
 
-@Composable internal fun AgentModelMenu(state: AgentPanelState, expanded: Boolean, close: () -> Unit) {
+@Composable internal fun AgentModelMenu(state: AgentPanelState, expanded: Boolean, defaults: Boolean = true, close: () -> Unit) {
+    val current = if (defaults) state.defaultModel else state.model
+    val version = remember(expanded) { state.preferences.version }
     DropdownMenu(expanded, close) {
-        Text(stringResource(R.string.agent_default_model), Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+        Text(stringResource(if (defaults) R.string.agent_default_model else R.string.agent_current_model),
+            Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-        if (state.session != null) Text(stringResource(R.string.agent_locked_model,
-            state.model?.name ?: stringResource(R.string.agent_no_models)), Modifier.widthIn(max = 260.dp).padding(horizontal = 16.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!defaults && state.session != null) Text(stringResource(R.string.agent_model_transfer),
+            Modifier.widthIn(max = 250.dp).padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall)
         state.models.forEach { profile ->
             DropdownMenuItem(text = {
                 Column {
                     Text(profile.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(profile.model, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(profile.model + " · " + android.net.Uri.parse(profile.endpoint).host.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-            }, leadingIcon = { RadioButton(state.defaultModel?.id == profile.id, null) },
-                enabled = !state.sending, onClick = { state.chooseModel(profile); close() })
+            }, leadingIcon = { RadioButton(current?.id == profile.id, null) },
+                enabled = !state.sending && (defaults || state.canConfigure && version == state.preferences.version),
+                onClick = {
+                    if (defaults) state.chooseModel(profile)
+                    else if (profile.id != current?.id) state.configureChat(profile,
+                        state.preferences.effort(profile.id, profile.effort), state.selection)
+                    close()
+                })
         }
     }
 }
@@ -34,7 +43,6 @@ import org.json.JSONObject
 @Composable internal fun AgentSettings(state:AgentPanelState, modifier:Modifier, openModels:()->Unit) {
     var menu by remember { mutableStateOf("") }
     var project by remember {mutableStateOf("")}
-    val selected=remember { mutableStateListOf<String>() }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)) {
         Box {
             WorkspaceRow(R.drawable.studio_sliders, stringResource(R.string.agent_default_model),
@@ -42,24 +50,16 @@ import org.json.JSONObject
                 { menu = "model" }, enabled = !state.sending && state.models.isNotEmpty())
             AgentModelMenu(state, menu == "model") { menu = "" }
         }
-        if (state.session != null) Text(stringResource(R.string.agent_locked_model,
-            state.model?.name ?: stringResource(R.string.agent_no_models)), Modifier.padding(horizontal = 10.dp),
+        if (state.scope.nativePanel) state.defaultModel?.let {
+            AgentEffortMenu(it.effort, enabled = !state.sending, change = state::defaultEffort)
+        }
+        Text(stringResource(R.string.agent_defaults_note), Modifier.padding(horizontal = 10.dp),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        WorkspaceRow(R.drawable.studio_box, stringResource(R.string.agent_default_tools),
+            state.defaultTools.joinToString(limit = 3), { menu = "tools" }, state.defaultTools.size.toString(),
+            enabled = !state.sending)
         TextButton(onClick=openModels){Text(stringResource(R.string.ui_open_model_settings))}
         if(state.scope.nativePanel) WorkspaceRow(R.drawable.studio_folder,stringResource(R.string.agent_projects),state.projects.keys.joinToString {state.projectNames[it] ?: it},{menu="projects"},state.projects.size.toString())
-        val unavailable = when {
-            state.model == null -> R.string.agent_no_models
-            state.model?.tools != true -> R.string.agent_err_tools
-            state.session != null && !state.scope.nativePanel -> R.string.agent_tools_locked
-            else -> null
-        }
-        WorkspaceRow(R.drawable.studio_box, stringResource(R.string.agent_tools),
-            unavailable?.let { stringResource(it) } ?: state.tools.joinToString(limit = 3), {
-            if (unavailable == null) {
-                selected.clear(); selected.addAll(state.tools); menu="tools"
-                state.catalog()
-            }
-        }, if (unavailable == null) state.tools.size.toString() else "", enabled = unavailable == null)
     }
     val close={menu=""}
     when(menu) {
@@ -74,23 +74,7 @@ import org.json.JSONObject
                 state.permissions();menu="projects"
             }){Text(stringResource(grantLabel(mode)))} }
         }
-        "tools" -> WorkspaceDialog(onDismissRequest=close,title={Text(stringResource(R.string.ui_tools_available_to_this_conversation))},
-            text={LazyColumn {
-                if (state.loadingTools) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                state.toolCatalogError?.let { error -> item {
-                    Text(error, color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = state::catalog) { Text(stringResource(R.string.ui_retry)) }
-                } }
-                if (!state.loadingTools && state.toolCatalogError == null && state.toolNames.isEmpty()) {
-                    item { Text(stringResource(R.string.agent_no_tools)) }
-                }
-                items(state.toolNames.keys.toList(),key={it}){id->
-                Row(Modifier.fillMaxWidth().clickable{if(!selected.remove(id))selected.add(id)}.padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Checkbox(id in selected,null);Text(state.toolNames.getValue(id),Modifier.padding(6.dp),fontSize=13.sp)
-                }
-            }}},confirmButton={Button(enabled = !state.loadingTools && state.toolCatalogError == null,
-                onClick={state.tools.clear();state.tools.addAll(selected);state.permissions();close()}){Text(stringResource(R.string.ui_apply))}},
-            dismissButton={Close(close)})
+        "tools" -> AgentToolTree(state, true, close)
     }
 }
 private fun grantLabel(mode:String?)=when(mode){"read"->R.string.agent_read;"edit"->R.string.agent_edit;else->R.string.agent_detached}

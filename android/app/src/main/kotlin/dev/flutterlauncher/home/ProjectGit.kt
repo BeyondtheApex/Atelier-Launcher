@@ -31,6 +31,15 @@ internal class ProjectGit(private val app: Context, project: String) {
     private val checkpoints = state.resolve("git-checkpoints")
     val exists get() = Files.isRegularFile(repo.resolve(".git/HEAD"))
 
+    // Gallery metadata must not freeze or unpack the whole working copy.
+    fun summary(): String = info().let { info ->
+        buildString {
+            append(info.branch.ifBlank { info.head.take(8) })
+            if (info.ahead > 0) append("  ↑${info.ahead}")
+            if (info.behind > 0) append("  ↓${info.behind}")
+        }
+    }
+
     private fun info(): GitInfo {
         val data = GitNative.call("info", repo).split('\u0000')
         val binding = state.resolve("auth-" + data[6])

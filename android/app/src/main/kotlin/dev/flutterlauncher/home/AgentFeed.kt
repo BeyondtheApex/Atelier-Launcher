@@ -270,6 +270,7 @@ private fun eventJson(data: JSONObject): String {
     val summary = when {
         tool -> listOf(d.optString("operation"), d.optString("outcome"),
             if (d.has("durationMs")) "${d.optLong("durationMs")} ms" else "").filter(String::isNotBlank).joinToString(" · ")
+        event.kind == "model_start" && d.has("effort") -> d.optString("detail") + " · " + effortLabel(d.optString("effort"))
         event.kind == "request_usage" -> agentUsage(d)
         event.kind == "retry" -> listOf(stringResource(R.string.agent_retry_attempt, d.optString("detail")),
             d.optString("error"), d.optString("failureStage")).filter(String::isNotBlank).joinToString(" · ")

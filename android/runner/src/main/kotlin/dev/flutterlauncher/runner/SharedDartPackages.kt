@@ -31,41 +31,103 @@ internal class SharedDartPackages(private val context: Context, private val file
         }
     }
 
+    private val builtin = root.fileName.toString().startsWith("builtin-source-")
+    private val grants = context.getSharedPreferences("source-links", Context.MODE_PRIVATE)
+    private val key = if (builtin) "builtin" else root.parent.fileName.toString()
+
+    /** Never infer a user grant from an old automatically created link. */
+    fun sync() = synchronized(mounts) {
+        val approved = grants.getStringSet(key, emptySet()).orEmpty()
+        val existing = linked()
+        for (name in existing - approved) Files.delete(packages.resolve(name))
+        for (name in approved - existing) {
+            val dest = packages.resolve(DartPackageSpec.name(name))
+            if (!Files.exists(dest, NOFOLLOW_LINKS) && Files.isDirectory(target(name), NOFOLLOW_LINKS)) {
+                files.resolve("packages", true)
+                Files.createDirectories(packages)
+                Files.createSymbolicLink(dest, target(name))
+            }
+        }
+    }
+
+    private companion object { val mounts = Any() }
+
+    fun grant(name: String, enabled: Boolean): JSONObject = synchronized(mounts) {
+        val source = target(name)
+        val previous = grants.getStringSet(key, emptySet()).orEmpty()
+        val next = if (enabled) {
+            checkSource(source, name)
+            val dest = files.resolve("packages/$name", false)
+            if (name == "launcher_sdk" || Files.exists(dest, NOFOLLOW_LINKS) && !SharedSources.managed(root, dest))
+                throw HostError("path_exists", "已有项目源码，无法链接：$name")
+            previous + name
+        } else previous - name
+        if (!builtin) RunnerLinkFiles.closeProject(key)
+        check(grants.edit().putStringSet(key, next).commit())
+        try { sync() } catch (e: Exception) {
+            check(grants.edit().putStringSet(key, previous).commit())
+            sync()
+            throw e
+        }
+        JSONObject().put("linked", enabled)
+    }
+
     fun list(): JSONObject {
+        val used = runCatching { SharedSources.dependencies(root).keys.map { it.fileName.toString() } }.getOrDefault(emptyList())
+
         val current = linked()
         val entries = JSONArray()
         if (Files.isDirectory(library, NOFOLLOW_LINKS)) Files.newDirectoryStream(library).use { paths ->
             for (source in paths.sorted()) {
                 val name = source.fileName.toString()
                 if (name.startsWith(".") || !Files.isDirectory(source, NOFOLLOW_LINKS)) continue
-                entries.put(JSONObject().put("name", name).put("linked", name in current)
+                entries.put(JSONObject().put("name", name).put("linked", name in current).put("used", name in used)
                     .put("path", "packages/$name"))
             }
         }
         return JSONObject().put("packages", entries)
     }
 
-    fun create(name: String, version: String?): JSONObject {
+    fun create(name: String, version: String?, contents: Map<*, *>? = null, copy: String? = null): JSONObject {
         val destination = target(name)
         if (Files.exists(destination, NOFOLLOW_LINKS)) throw HostError("package_exists", "共享包已存在：$name")
-        if (Files.exists(files.resolve("packages/$name", false), NOFOLLOW_LINKS))
-            throw HostError("path_exists", "已有本地源码，不能覆盖：packages/$name")
-        if (DartPackageSpec(root, false).name == name) throw HostError("invalid_package", "共享包不能与当前项目同名")
+        if (name == "launcher_sdk" || name == "flutter") throw HostError("invalid_package", "宿主包名不可用")
         Files.createDirectories(library)
         val stage = Files.createTempDirectory(library, ".create-")
         try {
             val source = stage.resolve(name)
-            if (version != null) PackageLibrary(context).checkout(WorkspaceFiles(stage), name, version, name)
+            if (copy != null) {
+                val origin = target(DartPackageSpec.name(copy))
+                checkSource(origin, copy)
+                Files.walk(origin).use { paths -> paths.forEach { file ->
+                    require(!Files.isSymbolicLink(file))
+                    val dest = source.resolve(origin.relativize(file))
+                    if (Files.isDirectory(file)) Files.createDirectories(dest)
+                    else if (file.fileName.toString().endsWith(".dart")) {
+                        Files.write(dest, WorkspaceFiles.decode(Files.readAllBytes(file)).replace("package:$copy/", "package:$name/").toByteArray())
+                    } else Files.copy(file, dest)
+                } }
+                Files.write(source.resolve("pubspec.yaml"), JSONObject(DartPackageSpec(source, false).fields).put("name", name).toString(2).toByteArray())
+            } else if (version != null) PackageLibrary(context).checkout(WorkspaceFiles(stage), name, version, name)
             else {
                 val lib = Files.createDirectories(source.resolve("lib"))
                 Files.write(source.resolve("pubspec.yaml"),
                     "name: $name\nversion: 0.1.0\nenvironment:\n  sdk: '>=3.0.0 <4.0.0'\n".toByteArray())
                 Files.write(lib.resolve("$name.dart"), "library $name;\n".toByteArray())
             }
+            if (contents != null) {
+                require(contents.size <= 512)
+                for ((path, text) in contents) {
+                    require(path is String && text is String && ".git" !in path.split('/'))
+                    val file = WorkspaceFiles(source).resolve(path, false)
+                    Files.createDirectories(file.parent)
+                    Files.write(file, text.toByteArray())
+                }
+            }
             checkSource(source, name)
             Files.move(source, destination, ATOMIC_MOVE)
         } finally { SharedSources.deleteTree(stage) }
-        return JSONObject().put("name", name).put("path", "packages/$name")
+        return JSONObject().put("name", name).put("linked", false)
     }
 
     private fun checkSource(source: Path, name: String): DartPackageSpec {
@@ -76,104 +138,60 @@ internal class SharedDartPackages(private val context: Context, private val file
         return spec
     }
 
-    /** Materialize only declared paths and the explicitly requested direct dependency. */
-    fun prepare(requested: String?): JSONObject {
-        val added = linkedSetOf<String>()
-        val visited = mutableSetOf<Path>()
-        fun visit(path: Path, name: String?, explicit: Boolean = false) {
-            if (!visited.add(path)) return
-            if (name != null && path == packages.resolve(name)) {
-                val source = target(name)
-                files.resolve("packages", true)
-                if (!Files.exists(path, NOFOLLOW_LINKS)) {
-                    checkSource(source, name)
-                    Files.createDirectories(packages)
-                    try { Files.createSymbolicLink(path, source) }
-                    catch (failure: Exception) { throw HostError("link_failed", "无法创建共享包链接：$name · ${failure.message}") }
-                    added.add(name)
-                    if (!SharedSources.managed(root, path)) throw IOException("Invalid shared link")
-                } else if (explicit && !SharedSources.managed(root, path)) {
-                    throw HostError("path_exists", "已有本地源码，不能覆盖：packages/$name")
+    fun manage(method: String, args: Map<*, *>): JSONObject {
+        if (method == "packages.shared") return list()
+        val name = DartPackageSpec.name(args["name"])
+        val source = target(name)
+        if (method in setOf("sources.patch", "sources.snapshot") && !Files.isDirectory(source, NOFOLLOW_LINKS))
+            throw HostError("package_missing", "找不到源码包")
+        return when (method) {
+            "packages.createShared" -> create(name, args["version"] as? String, args["files"] as? Map<*, *>)
+            "sources.copy" -> create(DartPackageSpec.name(args["newName"]), null, copy = name)
+            "sources.grant" -> grant(name, args["enabled"] as Boolean)
+            "packages.removeShared" -> remove(name)
+            "sources.snapshot" -> {
+                val entries = JSONObject()
+                var bytes = 0L
+                Files.walk(source).use { paths -> paths.filter { Files.isRegularFile(it, NOFOLLOW_LINKS) }.sorted().forEach {
+                    bytes += Files.size(it)
+                    require(bytes <= 48L * 1024 * 1024)
+                    entries.put(source.relativize(it).toString(), android.util.Base64.encodeToString(Files.readAllBytes(it), android.util.Base64.NO_WRAP))
+                } }
+                JSONObject().put("files", entries)
+            }
+            "sources.patch" -> {
+                val workspace = dev.flutterlauncher.home.ProjectWorkspace(source, context.noBackupFilesDir.toPath().resolve("source-history/$name"))
+                val edits = args["edits"] as List<*>
+                for (row in edits) {
+                    require(row is Map<*, *> && row["operation"] in listOf("write", "delete"))
+                    val path = row["path"] as String
+                    require(".git" !in path.split('/'))
+                    if (path == "pubspec.yaml") {
+                        val stage = Files.createTempDirectory(library, ".check-")
+                        try {
+                            Files.write(stage.resolve(path), (row["text"] as String).toByteArray())
+                            checkSource(stage, name)
+                        } finally { SharedSources.deleteTree(stage) }
+                    }
                 }
+                JSONObject(workspace.history.apply(null, edits))
             }
-            val spec = if (name != null && SharedSources.managed(root, path)) checkSource(path.toRealPath(), name)
-                else DartPackageSpec(path, false)
-            fun descend(declarations: Any?) {
-                for ((key, value) in DartPackageSpec.mapping(declarations)) {
-                    val relative = (value as? Map<*, *>)?.get("path") as? String ?: continue
-                    val child = path.resolve(relative).normalize()
-                    if (!child.startsWith(root) || child == root) throw HostError("invalid_scope", "依赖路径越出工作副本：$key")
-                    files.resolve(root.relativize(child).toString(), false)
-                    visit(child, DartPackageSpec.name(key))
-                }
-            }
-            descend(spec.fields["dependencies"])
-            if (path == root) {
-                descend(spec.fields["dev_dependencies"])
-                descend(spec.fields["dependency_overrides"])
-            }
+            else -> throw HostError("unsupported", "未知源码包操作")
         }
-        try {
-            if (requested != null) visit(packages.resolve(DartPackageSpec.name(requested)), requested, true)
-            visit(root, null)
-            return JSONObject().put("added", JSONArray(added))
-        } catch (failure: Exception) {
-            added.forEach { Files.deleteIfExists(packages.resolve(it)) }
-            throw failure
-        }
-    }
-
-    fun copyLinks(staged: Path) {
-        for (name in linked()) {
-            val frozen = staged.resolve("packages/$name")
-            val source = target(name)
-            if (!Files.isDirectory(frozen, NOFOLLOW_LINKS) ||
-                ProjectPackageLock.digest(frozen) != ProjectPackageLock.digest(source))
-                throw HostError("revision_conflict", "共享包在复制期间发生变化，请重试：$name")
-            SharedSources.deleteTree(frozen)
-            Files.createSymbolicLink(frozen, source)
-        }
-    }
-
-    fun restoreLinks() {
-        // Restoring a dependency edit also restores its package graph. Never replace local sources.
-        val graph = root.resolve(".dart_tool/package_config.json")
-        if (!Files.isRegularFile(graph)) return
-        val rows = JSONObject(WorkspaceFiles.decode(WorkspaceFiles.bytes(graph) ?: return)).getJSONArray("packages")
-        val retained = mutableSetOf<String>()
-        for (index in 0 until rows.length()) {
-            val row = rows.getJSONObject(index)
-            val name = DartPackageSpec.name(row.getString("name"))
-            if (row.getString("rootUri").trimEnd('/') == "../packages/$name") {
-                retained.add(name)
-                val link = files.resolve("packages/$name", false)
-                if (!Files.exists(link, NOFOLLOW_LINKS) && Files.isDirectory(target(name), NOFOLLOW_LINKS)) {
-                    Files.createDirectories(packages)
-                    Files.createSymbolicLink(link, target(name))
-                }
-            }
-        }
-        for (name in linked() - retained) Files.delete(packages.resolve(name))
-    }
-
-    fun prune(only: Set<String>? = null): JSONObject {
-        val links = linked()
-        if (links.isEmpty()) return JSONObject()
-        val graph = if (only == null) ProjectPackageLock.verifyInputs(root) else emptyMap()
-        for (name in links) {
-            val link = packages.resolve(name)
-            if ((only == null || name in only) && graph[name] != link) Files.delete(link)
-        }
-        return JSONObject()
     }
 
     /** Removal is a local UI operation. A live reference always wins. */
     fun remove(name: String): JSONObject {
         val source = target(name)
-        Files.walk(root.parent.parent, 4).use { paths ->
-            if (paths.anyMatch { Files.isSymbolicLink(it) && Files.readSymbolicLink(it) == source })
-                throw HostError("in_use", "请先在所有项目中移除此共享依赖")
+        if (grants.all.values.any { it is Set<*> && name in it })
+            throw HostError("in_use", "请先在所有项目中解除编辑链接")
+        val projects = library.parent.resolve("projects")
+        if (Files.isDirectory(projects)) Files.walk(projects, 2).use { entries ->
+            if (entries.anyMatch { it.parent?.parent == projects && Files.isRegularFile(it.resolve("pubspec.yaml")) &&
+                runCatching { source in SharedSources.dependencies(it).values }.getOrDefault(false) })
+                throw HostError("in_use", "请先移除项目对该包的依赖")
         }
+        SharedSources.deleteTree(context.noBackupFilesDir.toPath().resolve("source-history/$name"))
         SharedSources.deleteTree(source)
         return JSONObject()
     }

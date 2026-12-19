@@ -1,8 +1,6 @@
 package dev.flutterlauncher.home
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -41,21 +39,17 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.lifecycleScope
-import dev.flutterlauncher.contract.IRunner
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.io.File
 
-private data class RenderItem(val name: String, val generation: String, val modified: Long, val bytes: Long) {
-    val video get() = name.endsWith(".mp4")
-}
-
 class RenderGalleryActivity : ComponentActivity() {
     private val project get() = requireNotNull(intent.getStringExtra("project"))
-    private val builtinRoot get() = File(getExternalFilesDir(null) ?: filesDir, ProfileStore.BUILTIN).toPath()
+    private val renders by lazy { ProjectRenders(this, project) }
     private var refresh by mutableIntStateOf(0)
     private var saving by mutableStateOf(false)
+    private var deleting by mutableStateOf(false)
     private val decoders = Semaphore(2)
     private var pending: RenderItem? = null
     private fun picker(mime: String) = registerForActivityResult(ActivityResultContracts.CreateDocument(mime)) { uri ->
@@ -82,26 +76,8 @@ class RenderGalleryActivity : ComponentActivity() {
         super.onSaveInstanceState(outState)
     }
 
-    private fun list(): List<RenderItem> {
-        val result = if (project == ProfileStore.BUILTIN) RenderFiles.list(builtinRoot)
-            else DraftTransfer(this, project).metadata("project.renders")
-        val rows = result.getJSONArray("items")
-        return List(rows.length()) { i ->
-            val row = rows.getJSONObject(i)
-            RenderItem(row.getString("name"), result.optString("generation"), row.getLong("modified"), row.getLong("bytes"))
-        }.sortedByDescending { it.modified }
-    }
-
-    private suspend fun open(item: RenderItem): ParcelFileDescriptor {
-        if (project == ProfileStore.BUILTIN) return ParcelFileDescriptor.open(
-            RenderFiles.path(builtinRoot, item.name).toFile(), ParcelFileDescriptor.MODE_READ_ONLY)
-        return withRunner(this) { runner, _ ->
-            runner.openRender(IRunner.PROTOCOL_VERSION, project, item.generation, item.name)
-        }
-    }
-
     private fun save(item: RenderItem, target: Uri? = null) {
-        if (saving) return
+        if (saving || deleting) return
         if (Build.VERSION.SDK_INT < 29 && target == null) {
             pending = item
             (if (item.video) videoPicker else imagePicker).launch(item.name)
@@ -111,7 +87,7 @@ class RenderGalleryActivity : ComponentActivity() {
         lifecycleScope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    ParcelFileDescriptor.AutoCloseInputStream(open(item)).use { input ->
+                    ParcelFileDescriptor.AutoCloseInputStream(renders.open(item)).use { input ->
                         if (target == null) RenderMedia.publish(this@RenderGalleryActivity, input, item.name, item.video)
                         else checkNotNull(contentResolver.openOutputStream(target)).use { input.copyTo(it) }
                     }
@@ -127,10 +103,12 @@ class RenderGalleryActivity : ComponentActivity() {
         var rows by remember { mutableStateOf<List<RenderItem>?>(null) }
         var error by remember { mutableStateOf(false) }
         var selected by rememberSaveable { mutableStateOf<String?>(null) }
+        var removal by remember(refresh) { mutableStateOf<RenderItem?>(null) }
+        val scope = rememberCoroutineScope()
         LaunchedEffect(refresh) {
             error = false
             rows = null
-            try { rows = withContext(Dispatchers.IO) { list() } }
+            try { rows = withContext(Dispatchers.IO) { renders.list() } }
             catch (e: CancellationException) { throw e }
             catch (_: Exception) { error = true }
         }
@@ -153,6 +131,13 @@ class RenderGalleryActivity : ComponentActivity() {
                             Modifier.align(Alignment.BottomStart).padding(8.dp)
                                 .background(Color.Black.copy(alpha = .72f), RoundedCornerShape(16.dp))
                                 .padding(horizontal = 10.dp, vertical = 5.dp).size(18.dp), tint = Color.White)
+                        FilledIconButton(onClick = { removal = item }, enabled = !saving && !deleting,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp),
+                            colors = IconButtonDefaults.filledIconButtonColors(
+                                containerColor = Color.Black.copy(alpha = .65f), contentColor = Color.White)) {
+                            Icon(painterResource(R.drawable.studio_trash), stringResource(R.string.render_delete_label, item.name),
+                                Modifier.size(20.dp))
+                        }
                     }
                     Column(Modifier.padding(10.dp)) {
                         Text(item.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -166,15 +151,20 @@ class RenderGalleryActivity : ComponentActivity() {
             Dialog(onDismissRequest = { selected = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
                 Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.safeDrawingPadding()) {
-                        Text(item.name, Modifier.padding(16.dp), style = MaterialTheme.typography.titleMedium,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(item.name, Modifier.weight(1f).padding(16.dp), style = MaterialTheme.typography.titleMedium,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            IconButton(onClick = { removal = item }, enabled = !saving && !deleting) {
+                                Icon(painterResource(R.drawable.studio_trash), stringResource(R.string.render_delete_label, item.name))
+                            }
+                        }
                         Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black), contentAlignment = Alignment.Center) {
                             if (item.video) Movie(item) else Picture(item, true)
                         }
                         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween) {
                             TextButton(onClick = { selected = null }) { Text(stringResource(R.string.render_close)) }
-                            Button(onClick = { save(item) }, enabled = !saving, modifier = Modifier.weight(1f, fill = false)) {
+                            Button(onClick = { save(item) }, enabled = !saving && !deleting, modifier = Modifier.weight(1f, fill = false)) {
                                 Icon(painterResource(R.drawable.studio_download), null)
                                 Spacer(Modifier.width(6.dp))
                                 Text(stringResource(if (saving) R.string.render_saving else R.string.render_save))
@@ -184,33 +174,44 @@ class RenderGalleryActivity : ComponentActivity() {
                 }
             }
         }
-    }
-
-    private suspend fun decode(item: RenderItem, full: Boolean): Bitmap = open(item).use { fd ->
-        if (item.video) {
-            val retriever = MediaMetadataRetriever()
-            try {
-                retriever.setDataSource(fd.fileDescriptor)
-                checkNotNull(if (Build.VERSION.SDK_INT >= 27)
-                    retriever.getScaledFrameAtTime(-1L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 520, 600)
-                    else retriever.frameAtTime)
-            } finally { retriever.release() }
-        } else {
-            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFileDescriptor(fd.fileDescriptor, null, opts)
-            require(opts.outWidth > 0 && opts.outHeight > 0)
-            opts.inJustDecodeBounds = false
-            opts.inSampleSize = 1
-            val edge = if (full) 4096 else 680
-            while (maxOf(opts.outWidth, opts.outHeight) / opts.inSampleSize > edge) opts.inSampleSize *= 2
-            checkNotNull(BitmapFactory.decodeFileDescriptor(fd.fileDescriptor, null, opts))
+        removal?.let { item ->
+            AlertDialog(
+                onDismissRequest = { if (!deleting) removal = null },
+                title = { Text(stringResource(R.string.render_delete_title)) },
+                text = { Text(stringResource(R.string.render_delete_message, item.name)) },
+                dismissButton = {
+                    TextButton(enabled = !deleting, onClick = { removal = null }) { Text(stringResource(R.string.ui_cancel)) }
+                },
+                confirmButton = {
+                    TextButton(enabled = !deleting && !saving, onClick = {
+                        if (deleting || saving) return@TextButton
+                        deleting = true
+                        scope.launch {
+                            try {
+                                withContext(Dispatchers.IO) { renders.delete(item) }
+                                selected = null
+                                rows = rows?.filterNot { it == item }
+                                Toast.makeText(applicationContext, R.string.render_deleted, Toast.LENGTH_SHORT).show()
+                            } catch (e: CancellationException) { throw e }
+                            catch (_: Exception) {
+                                Toast.makeText(applicationContext, R.string.render_delete_failed, Toast.LENGTH_LONG).show()
+                            } finally {
+                                deleting = false
+                                removal = null
+                            }
+                        }
+                    }) {
+                        if (deleting) CircularProgressIndicator(Modifier.size(20.dp))
+                        else Text(stringResource(R.string.ui_delete), color = MaterialTheme.colorScheme.error)
+                    }
+                })
         }
     }
 
     @Composable private fun Picture(item: RenderItem, full: Boolean) {
         var failed by remember(item) { mutableStateOf(false) }
         val bitmap by produceState<Bitmap?>(null, item, full) {
-            try { value = decoders.withPermit { withContext(Dispatchers.IO) { decode(item, full) } } }
+            try { value = decoders.withPermit { withContext(Dispatchers.IO) { renders.decode(item, if (full) 4096 else 680) } } }
             catch (e: CancellationException) { throw e }
             catch (_: Exception) { failed = true }
         }
@@ -246,7 +247,7 @@ class RenderGalleryActivity : ComponentActivity() {
                 path = withContext(Dispatchers.IO) {
                     val file = File.createTempFile("view-", ".mp4", cacheDir)
                     temp = file
-                    ParcelFileDescriptor.AutoCloseInputStream(open(item)).use { input ->
+                    ParcelFileDescriptor.AutoCloseInputStream(renders.open(item)).use { input ->
                         file.outputStream().use { input.copyTo(it, 65536) }
                     }
                     file

@@ -70,20 +70,23 @@ class ProjectPackageLock @Throws(IOException::class) constructor(private val roo
             if (!Files.isDirectory(root, NOFOLLOW_LINKS))
                 throw HostError("integrity_error", "缺少锁定的包源码目录：" + root.fileName)
             val hash = MessageDigest.getInstance("SHA-256")
-            updateDigest(hash, root) { true }
+            updateDigest(hash, root, { true })
             return hash.digest().toHexString()
         }
 
         /** Canonical encoding used for both package identities and project revision fingerprints. */
         @JvmStatic @Throws(IOException::class)
-        fun updateDigest(hash: MessageDigest, root: Path, include: java.util.function.Predicate<Path>) {
+        fun updateDigest(hash: MessageDigest, root: Path, include: java.util.function.Predicate<Path>) =
+            updateDigest(hash, root, include, null)
+
+        fun updateDigest(hash: MessageDigest, root: Path, include: java.util.function.Predicate<Path>, requested: String?) {
             val buffer = ByteArray(65536)
-            SharedSources.walk(root).use { paths ->
-                paths.filter(include).sorted().forEach { path ->
+            SharedSources.inputs(root, requested).use { paths ->
+                paths.filter { include.test(it.logical) }.sorted(compareBy { it.logical }).forEach { (logical, path) ->
                     if (Files.isDirectory(path, NOFOLLOW_LINKS)) return@forEach
                     if (!Files.isRegularFile(path, NOFOLLOW_LINKS))
                         throw HostError("integrity_error", "源码含有链接或特殊文件")
-                    val name = root.relativize(path).toString().replace(File.separatorChar, '/').toByteArray()
+                    val name = root.relativize(logical).toString().replace(File.separatorChar, '/').toByteArray()
                     hash.update(ByteBuffer.allocate(4).putInt(name.size).array())
                     hash.update(name)
                     hash.update(ByteBuffer.allocate(8).putLong(Files.size(path)).array())

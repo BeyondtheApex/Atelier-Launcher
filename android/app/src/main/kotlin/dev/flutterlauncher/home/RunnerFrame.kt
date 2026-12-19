@@ -39,9 +39,18 @@ internal object RunnerFrame {
     }
 
     fun receive(context: Context, remote: IRunnerPreviewVm, project: String, session: String, edge: Int,
-                status: JSONObject): JSONObject {
-        val (bitmap, width, height) = read(context, edge) { remote.capture(IRunner.PROTOCOL_VERSION, project, session, edge, it) }
+                status: JSONObject, layer: String): JSONObject {
+        val (original, width, height) = read(context, edge) { remote.capture(IRunner.PROTOCOL_VERSION, project, session, edge, it) }
+        val layers = try {
+            CaptureLayers.attachment(context, project, session, layer, false, minOf(1.0, edge.toDouble() / maxOf(width, height)))
+        } catch (failure: Throwable) {
+            original.recycle()
+            throw failure
+        }
+        val bitmap = layers?.first ?: original
+        if (layers != null) original.recycle()
         try {
+                require(bitmap.width <= edge && bitmap.height <= edge)
                 val dir = Files.createDirectories(PreviewCapture.directory(context, project).toPath())
                 val name = "${UUID.randomUUID()}.png"
                 val target = dir.resolve(name)
@@ -55,7 +64,7 @@ internal object RunnerFrame {
                     remove("frames")
                     put("capture", name).put("file", target.toString()).put("width", bitmap.width).put("height", bitmap.height)
                     put("surfaceWidth", width).put("surfaceHeight", height).put("surface", "flutter")
-                    put("crop", JSONArray(listOf(0, 0, width, height))).put("background", "flutter")
+                    put("crop", JSONArray(listOf(0, 0, width, height))).put("background", layers?.second ?: "flutter")
                 }
         } finally { bitmap.recycle() }
     }

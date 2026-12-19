@@ -85,7 +85,7 @@ internal class RunnerCompiler(private val context: Context) {
                 throw IOException("Invalid package constraint")
             when (operation) {
                 "packages.resolve" -> command.add("get")
-                "packages.link" -> {
+                "packages.addShared" -> {
                     requireNotNull(name)
                     command.addAll(listOf("add", """$name:{"path":"packages/$name"}"""))
                 }

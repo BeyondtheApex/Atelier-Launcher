@@ -107,11 +107,12 @@ class LauncherPreview {
 
   /// The PNG stays in the project's local cache. Pass {type: capture, path: id}
   /// in an explicit model attachment to send it using an image-enabled profile.
-  Future<Map> capture({int maxEdge = 960}) async =>
+  Future<Map> capture({int maxEdge = 960, String layer = 'auto'}) async =>
       (await LauncherHost.invoke<Map>('preview.capture', {
         'session': session,
         'loadedRevision': loadedRevision,
         'maxEdge': maxEdge,
+        'layer': layer,
       }))!;
 
   /// A local WebSocket VM Service URI and the adb command for this preview.

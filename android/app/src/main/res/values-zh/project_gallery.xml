@@ -1,0 +1,31 @@
+<resources>
+    <string name="gallery_intro">左右滑动切换项目，轻点封面查看操作</string>
+    <string name="gallery_actions">查看项目操作</string>
+    <string name="gallery_details">详情</string>
+    <string name="gallery_tap">项目操作</string>
+    <string name="gallery_history">更多</string>
+    <string name="gallery_next">下一个项目</string>
+    <string name="gallery_previous">上一个项目</string>
+    <string name="gallery_empty">将图片或视频放进项目的 cover/ 目录</string>
+    <string name="gallery_unavailable">无法加载封面</string>
+    <string name="gallery_saved">已保存的桌面版本</string>
+    <string name="gallery_readme">README</string>
+    <string name="gallery_readme_hint">阅读项目说明与图文文档</string>
+    <string name="gallery_missing">项目根目录中没有可显示的 README。</string>
+    <string name="gallery_read_error">读取 README 失败，请检查开发运行器或项目文件。</string>
+    <string name="gallery_remote">加载外部图片</string>
+    <string name="gallery_broken">图片无法显示</string>
+    <string name="gallery_no_home">这个项目只提供壁纸，没有桌面入口。</string>
+    <string name="manager_tile_add">添加快捷设置磁贴</string>
+    <string name="manager_tile_ready">下拉快捷设置，点“桌面管理”即可打开桌面项目。</string>
+    <string name="manager_tile_manual">下拉快捷设置，点编辑，将“桌面管理”拖到常用区域。</string>
+    <string name="desktop_setup_title">设置桌面与壁纸</string>
+    <string name="desktop_setup_note">要让系统使用本应用的桌面和动态壁纸，请在下方打开系统选单。也可以先进入桌面。</string>
+    <string name="desktop_setup_wallpaper">设置动态壁纸</string>
+    <string name="desktop_setup_done">已设置</string>
+    <string name="desktop_setup_skip">不再显示此提示</string>
+    <string name="desktop_setup_continue">进入桌面</string>
+    <string name="desktop_setup_later">随时可以通过侧边栏底部的按钮或系统设置修改桌面和壁纸。</string>
+    <string name="desktop_setup_unavailable">无法打开系统选单，请在系统设置中选择。</string>
+    <string name="gallery_media_number">第 %1$d 项封面，共 %2$d 项</string>
+</resources>

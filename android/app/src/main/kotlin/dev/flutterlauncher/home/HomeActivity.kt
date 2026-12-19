@@ -178,7 +178,7 @@ class HomeActivity : FlutterFragmentActivity(), FlutterUiDisplayListener {
     fun currentAgentFrame(project: String): Map<String, Any> {
         val engine = flutterEngine ?: throw HostError("preview_unavailable", getString(R.string.agent_no_frame))
         if (agentScope().project != project) throw HostError("preview_unavailable", getString(R.string.agent_no_frame))
-        return PreviewCapture.save(this, project, engine, 1280)
+        return PreviewCapture.save(this, project, engine, 1280, runtimeLifecycle.session())
     }
 
     internal fun agentScope() = AgentOverlay.scope(this, projectId(), requireNotNull(profile), AgentOverlay.Mode.DESKTOP)
@@ -249,10 +249,11 @@ class HomeActivity : FlutterFragmentActivity(), FlutterUiDisplayListener {
     private var automation: AutomationBinding? = null
     override fun configureFlutterEngine(engine: FlutterEngine) {
         run {
-            val binding = AutomationBinding(applicationContext, projectId(), runtimeLifecycle.session(), "desktop", "launcher")
+            val binding = AutomationBinding(applicationContext, projectId(), runtimeLifecycle.session(), "desktop", "launcher", windowManager.defaultDisplay.displayId)
             automation = binding
             dev.flutterlauncher.contract.AutomationEndpoint(engine.dartExecutor.binaryMessenger, android.os.Process.myUid()) {
-                binding.attach(it, android.os.Process.myUid())
+                binding.attach(it, android.os.Process.myUid(),
+                    window.attributes.flags and WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER != 0)
             }
         }
         layerBridge = dev.flutterlauncher.contract.LayerBridge(this, engine.dartExecutor.binaryMessenger, "live", "launcher", projectId()) {
@@ -513,6 +514,7 @@ class HomeActivity : FlutterFragmentActivity(), FlutterUiDisplayListener {
             }
             main.post {
                 if (!attached || request != wallpaperRequestGeneration) return@post
+                automation?.update(mode != "photo" && mode != "gradient")
                 if (mode == "photo" || mode == "gradient") window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
                 else window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
             }

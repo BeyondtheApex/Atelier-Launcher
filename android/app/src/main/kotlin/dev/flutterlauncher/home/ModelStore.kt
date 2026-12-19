@@ -14,13 +14,13 @@ import java.util.UUID
 
 /** Management-owned model settings and resumable responses, excluded from Android backup. */
 internal class ModelStore(private val context: Context) : SQLiteOpenHelper(context,
-    File(context.noBackupFilesDir, "model-profiles.sqlite").path, null, 3), java.io.Closeable {
+    File(context.noBackupFilesDir, "model-profiles.sqlite").path, null, 4), java.io.Closeable {
     init { setWriteAheadLoggingEnabled(true) }
 
     @JvmRecord
     data class Profile(val id: String, val name: String, val endpoint: String, val model: String,
         val streaming: Boolean, val tools: Boolean, val source: Boolean, val logs: Boolean, val images: Boolean,
-        val secret: ByteArray, val protocol: String, val budget: ContextBudget) {
+        val secret: ByteArray, val protocol: String, val budget: ContextBudget, val effort: String = "") {
         fun binding(): String = JSONArray().put(endpoint).put(model).put(protocol)
             .put(tools).put(source).put(logs).put(images).toString()
 
@@ -35,6 +35,16 @@ internal class ModelStore(private val context: Context) : SQLiteOpenHelper(conte
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) addBudget(db)
         if (oldVersion < 3) addDefaultModel(db)
+        if (oldVersion < 4) addEffort(db)
+    }
+
+    private fun addEffort(db: SQLiteDatabase) {
+        db.execSQL("ALTER TABLE profiles ADD COLUMN effort TEXT NOT NULL DEFAULT ''")
+    }
+
+    fun setEffort(id: String, effort: String) {
+        require(effort in AgentReasoning.options)
+        writableDatabase.execSQL("UPDATE profiles SET effort=? WHERE id=?", arrayOf(effort, id))
     }
 
     private fun addDefaultModel(db: SQLiteDatabase) {
@@ -59,6 +69,7 @@ internal class ModelStore(private val context: Context) : SQLiteOpenHelper(conte
             images INTEGER NOT NULL,secret BLOB NOT NULL,protocol TEXT NOT NULL)""")
         addBudget(db)
         addDefaultModel(db)
+        addEffort(db)
         db.execSQL("""CREATE TABLE jobs(id INTEGER PRIMARY KEY,project TEXT NOT NULL,request TEXT NOT NULL,digest TEXT NOT NULL,
             endpoint TEXT NOT NULL,model TEXT NOT NULL,summary TEXT NOT NULL,created INTEGER NOT NULL,state TEXT NOT NULL,
             error TEXT,usage TEXT,UNIQUE(project,request))""")
@@ -78,7 +89,7 @@ internal class ModelStore(private val context: Context) : SQLiteOpenHelper(conte
 
     private fun Cursor.profile() = Profile(getString(0), getString(1), getString(2), getString(3),
         getInt(4) != 0, getInt(5) != 0, getInt(6) != 0, getInt(7) != 0, getInt(8) != 0,
-        getBlob(9), getString(10), ContextBudget(getInt(11), getInt(12)))
+        getBlob(9), getString(10), ContextBudget(getInt(11), getInt(12)), getString(13))
 
     fun profiles(): List<Profile> = readableDatabase.rawQuery("SELECT * FROM profiles ORDER BY name,id", null).use { rows ->
         buildList { while (rows.moveToNext()) add(rows.profile()) }
@@ -95,7 +106,8 @@ internal class ModelStore(private val context: Context) : SQLiteOpenHelper(conte
     }
 
     fun save(previous: Profile?, name: String, url: String, model: String, key: String, clearKey: Boolean,
-        streaming: Boolean, tools: Boolean, source: Boolean, logs: Boolean, images: Boolean, protocol: String, budget: ContextBudget) {
+        streaming: Boolean, tools: Boolean, source: Boolean, logs: Boolean, images: Boolean, protocol: String, budget: ContextBudget, effort: String = "") {
+        require(effort in AgentReasoning.options)
         if (name.isBlank() || model.isBlank()) fail("invalid_argument", R.string.studio_model_required)
         val endpoint = endpoint(url)
         val id = previous?.id ?: UUID.randomUUID().toString()
@@ -108,9 +120,9 @@ internal class ModelStore(private val context: Context) : SQLiteOpenHelper(conte
             previous.secret.isNotEmpty() && previous.endpoint != endpoint -> fail("credential_error", R.string.studio_endpoint_key)
             else -> previous.secret
         }
-        writableDatabase.execSQL("INSERT OR REPLACE INTO profiles VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        writableDatabase.execSQL("INSERT OR REPLACE INTO profiles VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             arrayOf(id, name.trim(), endpoint, model.trim(), streaming, tools, source, logs, images, secret, protocol,
-                budget.contextLength, budget.maxOutputTokens))
+                budget.contextLength, budget.maxOutputTokens, effort))
     }
 
     fun remove(id: String) { writableDatabase.delete("profiles", "id=?", arrayOf(id)) }

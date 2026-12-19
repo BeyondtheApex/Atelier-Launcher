@@ -28,26 +28,14 @@ internal class PackageResolution @JvmOverloads constructor(
                        preview: Boolean, expected: String?): MutableMap<String, Any?> =
             DraftTransfer.locked(context, project) { transfer ->
                 val stage = Files.createTempDirectory(context.cacheDir.toPath(), "package-plan-")
-                val added = mutableListOf<String>()
-                var committed = false
+                val requested = if (operation == "packages.addShared") DartPackageSpec.name(name) else null
                 try {
-                    val requested = if (operation == "packages.link") mapOf("name" to requireNotNull(name)) else emptyMap()
-                    val links = transfer.metadata("packages.prepareLinks", requested).getJSONArray("added")
-                    for (index in 0 until links.length()) added.add(links.getString(index))
                     val root = Files.createDirectory(stage.resolve("source"))
-                    android.os.ParcelFileDescriptor.AutoCloseInputStream(transfer.freeze()).use { ProjectArchive.extract(it, root) }
+                    android.os.ParcelFileDescriptor.AutoCloseInputStream(transfer.freeze(requested = requested)).use { ProjectArchive.extract(it, root) }
                     val workspace = ProjectWorkspace(root, stage.resolve("history"))
                     PackageResolution(context, workspace, commitChanges = transfer::invokeLocked)
-                        .run(operation, name, constraint, preview, expected).also {
-                            if (!preview) {
-                                committed = true
-                                transfer.metadata("packages.pruneLinks")
-                            }
-                        }
-                } finally {
-                    ShellProjects.removeTree(stage)
-                    if (!committed && added.isNotEmpty()) transfer.metadata("packages.pruneLinks", mapOf("only" to added))
-                }
+                        .run(operation, name, constraint, preview, expected)
+                } finally { ShellProjects.removeTree(stage) }
             }
     }
 
@@ -82,7 +70,7 @@ internal class PackageResolution @JvmOverloads constructor(
         OfflinePub(context, root).use { pub ->
             val overrides = userOverrides()
             val sdk = ProjectSdkDependency.find(root, overrides, name)
-            if (operation == "packages.link") {
+            if (operation == "packages.addShared") {
                 val source = root.resolve("packages").resolve(DartPackageSpec.name(name))
                 val spec = DartPackageSpec(source, false)
                 pub.candidate(source, "path", spec.version, null, null)
@@ -105,7 +93,7 @@ internal class PackageResolution @JvmOverloads constructor(
                 val pins = selected.mapValues { (_, item) -> mapOf("version" to item.version(), "digest" to item.digest()) }
                 val paths = graph.bundled.mapValues { (_, metadata) -> root.relativize(metadata).toString() }
                 result["change"] = commitChanges(ProjectOperation("packages.applyResolution",
-                    mapOf("revision" to revision, "packages" to pins, "bundled" to paths, "edits" to changes.edits)))
+                    mapOf("revision" to revision, "requested" to (if (operation == "packages.addShared") name.orEmpty() else ""), "packages" to pins, "bundled" to paths, "edits" to changes.edits)))
             }
             result
         }

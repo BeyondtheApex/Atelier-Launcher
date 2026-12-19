@@ -57,12 +57,16 @@ class Automation {
       _send({'media': options}) as Map<String, dynamic>;
 
   Map<String, dynamic> save({
+    String layer = 'auto',
+    Map<String, dynamic>? element,
     String? key,
     String? name,
     double scale = 1,
     bool gallery = false,
   }) => media({
     'op': 'save',
+    'layer': layer,
+    if (element != null) 'element': element,
     if (key != null) 'element': {'key': key},
     if (name != null) 'name': name,
     'scale': scale,
@@ -70,6 +74,8 @@ class Automation {
   });
 
   Map<String, dynamic> record({
+    String layer = 'auto',
+    Map<String, dynamic>? element,
     required int frames,
     int fps = 30,
     String codec = 'hevc',
@@ -80,6 +86,8 @@ class Automation {
     List<Map<String, dynamic>> events = const [],
   }) => media({
     'op': 'record',
+    'layer': layer,
+    if (element != null) 'element': element,
     'frames': frames,
     'fps': fps,
     'codec': codec,

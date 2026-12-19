@@ -206,6 +206,8 @@ internal class AgentPanel(private val activity: Activity, scope: AgentOverlay.Sc
     @Composable private fun Composer(navigation: AgentNavigation) {
         var expanded by remember { mutableStateOf(false) }
         var models by remember { mutableStateOf(false) }
+        var toolDialog by remember { mutableStateOf(false) }
+        if (toolDialog) AgentToolTree(state, false) { toolDialog = false }
         androidx.activity.compose.BackHandler(enabled = expanded) { expanded = false }
         val colors = MaterialTheme.colorScheme
         Surface(
@@ -244,17 +246,33 @@ internal class AgentPanel(private val activity: Activity, scope: AgentOverlay.Sc
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (state.model?.images == true) ImageOptions()
                         Box(Modifier.weight(1f)) {
-                            TextButton(onClick = { models = true }, enabled = !state.sending && state.models.isNotEmpty(),
+                            TextButton(onClick = { models = true }, enabled = state.canConfigure && state.models.isNotEmpty(),
                                 contentPadding = PaddingValues(horizontal = 4.dp), modifier = Modifier.height(38.dp)) {
-                                Text(state.defaultModel?.name ?: stringResource(R.string.agent_no_models),
+                                Text(state.model?.name ?: stringResource(R.string.agent_no_models),
                                     Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     style = MaterialTheme.typography.labelMedium)
-                                Icon(painterResource(R.drawable.agent_collapse), stringResource(R.string.agent_default_model), Modifier.size(15.dp))
+                                Icon(painterResource(R.drawable.agent_collapse), stringResource(R.string.agent_current_model), Modifier.size(15.dp))
                             }
-                            AgentModelMenu(state, models) { models = false }
+                            AgentModelMenu(state, models, defaults = false) { models = false }
                         }
                         if (state.scope.nativePanel && state.order.isNotEmpty()) AgentPoints(state) { expanded = false }
                         if (state.order.isNotEmpty()) navigation.Buttons()
+                    }
+                    if (state.scope.nativePanel || state.session == null) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (state.scope.nativePanel) Box(Modifier.weight(1f)) {
+                                AgentEffortMenu(state.effort, enabled = state.canConfigure && state.model != null) { level ->
+                                    state.model?.let { state.configureChat(it, level, state.selection) }
+                                }
+                            }
+                            TextButton(onClick = { toolDialog = true }, enabled = state.canConfigure && state.model?.tools == true,
+                                contentPadding = PaddingValues(horizontal = 6.dp), modifier = Modifier.height(38.dp)) {
+                                Icon(painterResource(R.drawable.studio_box), null, Modifier.size(16.dp))
+                                Text(stringResource(R.string.agent_tools) + " · " +
+                                    if (state.model?.tools == true) state.selection.size.toString() else "—",
+                                    Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
                     }
                 }
             }
@@ -298,7 +316,7 @@ internal class AgentPanel(private val activity: Activity, scope: AgentOverlay.Sc
     @Composable private fun SendButton() {
         if (state.running) AgentButton(R.drawable.agent_stop,R.string.ui_cancel_turn,click=state::stop)
         else FilledIconButton(onClick = { state.send() }, modifier = Modifier.size(38.dp),
-            enabled = state.loaded && !state.sending && !state.imageBusy && !state.incompatibleImages && state.model != null &&
+            enabled = state.loaded && !state.configuring && !state.sending && !state.imageBusy && !state.incompatibleImages && state.model != null &&
                 (state.photos.isNotEmpty() || state.editor.text.isNotBlank())) {
             Icon(painterResource(R.drawable.agent_send),stringResource(R.string.ui_send_task),Modifier.size(18.dp))
         }

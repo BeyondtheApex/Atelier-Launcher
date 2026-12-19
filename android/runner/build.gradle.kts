@@ -88,6 +88,7 @@ dependencies {
     implementation(project(":workspace"))
     implementation("org.apache.sshd:sshd-sftp:2.16.0")
     implementation("org.slf4j:slf4j-api:2.0.17")
+    testImplementation("junit:junit:4.13.2")
 }
 apply(from = rootProject.file("pair-signing.gradle"))
 apply(from = rootProject.file("app/compiler-tools.gradle"))

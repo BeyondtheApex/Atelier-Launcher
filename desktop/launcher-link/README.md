@@ -65,21 +65,13 @@ The mount exposes the working files only. Git operations run on the phone.
 
 ## Shared Dart sources
 
-Use `packages.createShared` with a Dart package `name` to create and link it to the
-selected project. Optionally supply a local release `version` to start with its source.
-Use `packages.shared` to list packages and `packages.link` with the same name in another
-project. The phone offers the same actions under Project dependencies. These packages
-are shared across the device user. Any authorized project can link and edit them.
-
-Edit `packages/<name>/lib/<name>.dart` directly. All linked mounts see the same files.
-Use `workspace.reload` with the changed paths for each running JIT preview. For changes
-to package dependencies, run `packages.resolve` in each consumer and restart previews.
-Sibling packages can depend on one another via `path: ../other_package`.
-
-Use `packages.remove` to remove a direct dependency. A transitive dependency stays linked
-while needed. Remove unused shared sources explicitly on the phone. Same-device copies
-retain the links. Builds and exported archives freeze regular files, so an imported ZIP
-has its own sources. Published versions and Android native plugins remain separate.
+List packages with `packages.shared`. Create with `packages.createShared` using a name,
+optional local release version and a files object mapping relative paths to UTF-8 text.
+Use `packages.addShared` to add a path dependency. Removing or resolving a dependency
+does not change edit rights. Only the phone user can enable editing from Project dependencies.
+Reopen mounts after changing access. User-linked files appear under packages/<name>/.
+Only declared packages enter project builds and exports. UI scripts and Dart scripts execute
+with Runner access, including network, other Runner workspaces and its Android grants.
 
 ## One-time Android settings
 

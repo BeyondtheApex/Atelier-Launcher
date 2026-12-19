@@ -29,7 +29,7 @@ internal data class ModelDraft(val original: ModelStore.Profile?, val name: Stri
     val model: String = original?.model.orEmpty(), val key: String = "", val clear: Boolean = false,
     val streaming: Boolean = original?.streaming ?: true, val tools: Boolean = original?.tools ?: false,
     val images: Boolean = original?.images ?: false, val source: Boolean = original?.source ?: false,
-    val logs: Boolean = original?.logs ?: false,
+    val logs: Boolean = original?.logs ?: false, val effort: String = original?.effort.orEmpty(),
     val window: String = (original?.budget?.contextLength ?: ContextBudget.DEFAULT_WINDOW).toString(),
     val output: String = (original?.budget?.maxOutputTokens ?: ContextBudget.DEFAULT_OUTPUT).toString())
 
@@ -46,7 +46,7 @@ internal class ModelSettingsState(private val app: Application) : AndroidViewMod
     fun refresh() = work(false) {}
     fun save(d: ModelDraft) = work(true) { store ->
         store.save(d.original, d.name, d.endpoint, d.model, d.key, d.clear, d.streaming, d.tools, d.source,
-            d.logs, d.images, d.protocol, ContextBudget.parse(d.window, d.output))
+            d.logs, d.images, d.protocol, ContextBudget.parse(d.window, d.output), d.effort)
     }
     fun remove(profile: ModelStore.Profile) = work(true) { store -> store.remove(profile.id) }
 
@@ -170,6 +170,8 @@ class ModelSettingsActivity : ComponentActivity() {
                 })
             }
             WorkspaceSection(R.string.workspace_model_caps) {
+                AgentEffortMenu(d.effort, enabled = !model.busy) { model.draft = d.copy(effort = it) }
+                Text(stringResource(R.string.agent_effort_note), style = MaterialTheme.typography.bodySmall)
                 ModelFields({
                     Option(R.string.ui_streaming_responses, d.streaming) { model.draft = d.copy(streaming = it) }
                 }, {

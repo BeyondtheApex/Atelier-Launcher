@@ -83,14 +83,14 @@ object ProjectArchive {
     @JvmStatic @Throws(IOException::class)
     fun write(directory: Path, output: OutputStream, include: Predicate<Path>) = write(directory, output, include, false)
 
-    fun write(directory: Path, output: OutputStream, include: Predicate<Path>, fast: Boolean) {
+    fun write(directory: Path, output: OutputStream, include: Predicate<Path>, fast: Boolean, requested: String? = null) {
         val lock = ProjectPackageLock(directory)
         ZipOutputStream(output.buffered()).use { zip ->
             if (fast) zip.setLevel(java.util.zip.Deflater.BEST_SPEED)
-            SharedSources.walk(directory).use { paths ->
-                paths.filter(lock::includes).filter(include).filter { Files.isRegularFile(it, NOFOLLOW_LINKS) }
-                    .sorted().forEach { file ->
-                        val name = directory.relativize(file).toString().replace(File.separatorChar, '/')
+            SharedSources.inputs(directory, requested).use { paths ->
+                paths.filter { lock.includes(it.logical) && include.test(it.logical) && Files.isRegularFile(it.source, NOFOLLOW_LINKS) }
+                    .sorted(compareBy { it.logical }).forEach { (logical, file) ->
+                        val name = directory.relativize(logical).toString().replace(File.separatorChar, '/')
                         zip.putNextEntry(ZipEntry(name))
                         Files.copy(file, zip)
                         zip.closeEntry()

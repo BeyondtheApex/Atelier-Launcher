@@ -18,7 +18,8 @@ internal class AgentTurn(
     private val pending = StringBuilder()
     private var received = 0
     private var flushed = 0L
-    private fun profile() = models.get(session.profile).also {
+    private val effort = session.preferences.effort(session.profile, "")
+    private fun profile() = models.get(session.profile).copy(effort = effort).also {
         if (it.binding() != session.binding) fail("profile_changed", R.string.agent_err_binding)
     }
     private fun fail(code: String, resource: Int): Nothing = throw HostError(code, context.getString(resource))
@@ -40,7 +41,9 @@ internal class AgentTurn(
     override fun step(kind: String, detail: String) {
         checkActive()
         flush()
-        store.event(session.id, turn, kind, JSONObject().put("detail", detail))
+        val data = JSONObject().put("detail", detail)
+        if (kind == "model_start") data.put("effort", effort)
+        store.event(session.id, turn, kind, data)
     }
     override fun retry(attempt: Int, failure: JSONObject) {
         checkActive()
@@ -106,6 +109,8 @@ internal class AgentTurn(
             if (store.staleProject(session.id) != null) system += "\nA checkpoint was restored. Project files may have changed independently of this conversation. Your memory and earlier tool results may be stale. Read the current files and revisions again before making changes."
             if (store.undoNote(session.id)) system += "\nThe user requested a file rollback in this conversation. Earlier edits may no longer exist. Re-read relevant files before editing or reporting their state."
             if (!session.managed && builtin) system += ". Bundled source is read-only. To edit, copy it in the project menu and open its JIT preview."
+            if (session.managed && session.projects.has(ProfileStore.BUILTIN)) system +=
+                "\nThe builtin project's source is read-only. Runtime tools are separately delegated. For the live desktop use ui.targets with targetProject=builtin and mode desktop from its result. Record with ui.media directly, or ui.script for automation. Use dart.start with inline source for isolated scripts. Only user-linked packages/<name>/ files can be edited in builtin. Use packages.shared for links. Script and UI permissions are separate. Poll dart.read with the same targetProject as ui.script."
             val prior = if (resuming) store.priorOperations(session.id, turn) else ""
             if (resuming && !host.recoveryMatches()) {
                 store.snapshot(session.id, turn, null)
@@ -116,7 +121,7 @@ internal class AgentTurn(
             val available = if (session.managed && configured.tools) HostOperations.get(context).agentTools.toMutableList()
                 else session.tools.filter { it in HostOperations.get(context).agentTools }.toMutableList()
             if (session.managed && configured.tools) available.addAll(AgentHostTools.panelTools)
-            if (session.managed && configured.tools) available.addAll(GitAgentTools.names + AutomationTools.names)
+            if (session.managed && configured.tools) available.addAll(GitAgentTools.names + AutomationTools.names + SourceTools.names)
             if (configured.tools) available.add(DartAgentTools.INVOKE)
             var input = task
             if (host.reconcile) {

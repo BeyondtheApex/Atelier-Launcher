@@ -1,12 +1,21 @@
 <resources>
     <string name="shared_title">Shared source packages</string>
-    <string name="shared_create">Create and link Dart package</string>
+    <string name="shared_create">Create Dart package</string>
     <string name="shared_help">Edit under packages/. Changes affect all linked projects, including those shared with remote editors. Builds and exports retain a snapshot.</string>
     <string name="shared_active">Linked</string>
     <string name="shared_link">Link to this project</string>
     <string name="shared_delete">Delete shared package</string>
     <string name="shared_delete_note">Only unused packages can be removed. This permanently deletes the shared source of %1$s.</string>
-    <string name="shared_fork">Create and link shared source from this version</string>
+    <string name="shared_fork">Create shared source from this version</string>
     <string name="shared_linked">Linked packages/%1$s</string>
     <string name="shared_deleted">Removed shared package %1$s</string>
+    <string name="runner_script_notice">Dart scripts can use dart:io to read and change all Runner files, including other projects, and use its network and granted device permissions. Grant only necessary permissions to Development Runner. Scripts do not inherit the main app permissions. UI automation can read and operate authorized Flutter views, including sensitive content. Only enable scripts you trust.</string>
+    <string name="runner_script_title">Allow Runner scripts?</string>
+    <string name="runner_script_skip">Do not show again</string>
+    <string name="source_manage">Source packages</string>
+    <string name="source_edit">Allow editing from this project</string>
+    <string name="source_extra">Other source packages</string>
+    <string name="source_used">Local source dependencies</string>
+    <string name="source_add">Add dependency</string>
+    <string name="source_unlink">Stop sharing edits</string>
 </resources>

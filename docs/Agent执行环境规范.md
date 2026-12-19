@@ -45,15 +45,24 @@ print(result['count']);
 
 ## 图片和视频导出
 
-在项目菜单打开「渲染与录制」，点缩略图可查看原图或播放录制视频。「保存到系统」会复制原文件，保留项目内的版本。
+在项目菜单打开「渲染与录制」，点缩略图可查看原图或播放录制视频。「保存到系统」会复制原文件，保留项目内的版本。点缩略图或预览页右上角的垃圾桶并确认，即可永久删除项目中的单个文件。已导出到系统的副本会保留。
 
 两种接口都先把文件写进所操作项目的工作目录。PNG 放在 `renders/images/`，MP4 放在 `renders/videos/`。返回值 `file` 是项目相对路径。文件名由可选的 `name` 和随机后缀组成。录制过程中如果工作区被替换，保存会失败。内置只读桌面和无项目脚本使用应用文件目录下各自的子目录，返回绝对路径。只有显式传入 `gallery: true` 才会另存副本，Android 10 及以上写入相册的 LauncherStudio 目录。副本失败时检查 `galleryError`，项目文件仍保留。
 
-- `ui.media` 使用 `ui.targets` 返回的 `session`。手机管理聊天能选择正式桌面和预览，Launcher Link 仅能选择预览。内置桌面只允许读取画面。录制时可以用 `events` 在指定帧采集前触发控件动作，需要额外授权 `ui.control`。实时界面按真实时间运行，采集速度受设备影响。
+- `ui.media` 使用 `ui.targets` 返回的 `session`。手机管理聊天能选择正式桌面和预览，Launcher Link 仅能选择预览。内置桌面的源码只读，已授权的自动化脚本可以操作和采集正在运行的实例。录制时可以用 `events` 在指定帧采集前触发控件动作，需要额外授权 `ui.control`。实时界面按真实时间运行，采集速度受设备影响。
 - `dart.media` 使用 `dart.start` 在 render 模式返回的 `run`。等待状态为 running。固定步长只在独立渲染进程生效。项目 SDK 调用方可使用 `LauncherDartRun.save`、`record` 和 `recording`，需声明对应的宿主操作。
 - `op: "save"` 同步保存整幅 Flutter 画面。可选 `element: {"key":"card"}` 只渲染指定组件，支持组件树的 key、type、id 与从 0 开始的 index。选中组件需已布局并对应 RenderBox。复杂组件建议使用带 ValueKey 的 RepaintBoundary。PNG 保留原有透明度。系统遮罩、原生视图等独立图层不在 Flutter 画面内。scale 范围为 0.1 到 4，默认 1，单帧上限 900 万像素。
 - `op: "record"` 返回 job。保持会话运行，用相同 run 或 session 携带 job 和 `op: "status"` 轮询，直到 done、failed 或 cancelled。用 `op: "cancel"` 请求取消。每个实例同时允许一项录制。
 - frames 取 2 到 3600，fps 取 1 到 120，默认 30。bitrate 单位为 bit/s，默认 8000000。codec 默认为 hevc，也支持 h264 和 av1。优先尝试系统硬件编码器，初始化失败后按顺序尝试其他可用编码器，包括系统软件编码器。没有兼容编码器会报告失败。MP4 为无声视频，透明区域用 background 指定的 RGB 整数合成，默认黑色。宽高向下取偶数，录制期间请保持尺寸稳定。
+
+整屏截图与录制默认使用 `layer: 'auto'`。正式桌面按项目和显示器匹配，预览按项目和预览组匹配。双层可见时按透明度合成；Launcher 自绘背景时只需 Launcher。录制逐帧检查图层，两个引擎各自推进动画。显式指定 `launcher`、`wallpaper` 或 `composite` 可固定采集范围，缺少指定实例会报错。指定 `element` 或 `key` 时默认只渲染当前实例中的组件，可用单层名称切换实例。事件仍发送到原会话。独立的 Dart 渲染运行器只有自身的组件树。
+
+```dart
+print(app.save());
+print(app.save(layer: 'wallpaper'));
+print(app.save(layer: 'launcher', element: {'key': 'card'}));
+print(app.record(frames: 90, fps: 30));
+```
 
 在 `ui.script` 中启用 `ui.media` 后，可直接操作和保存当前实例。也可以把完整的参数对象传给 `app.media`，宿主自动绑定 session。
 

@@ -276,26 +276,14 @@ internal object LauncherLink {
             }
             mapOf("name" to operation, "description" to description, "inputSchema" to contract["parameters"])
         } + listOf(
-            sharedTool("packages.shared", "List editable device-wide Dart packages and links in the selected project."),
-            sharedTool("packages.link", "Link an existing shared Dart package under packages/<name> and resolve its path dependency. Edits are shared. Use packages.remove to unlink."),
-            sharedTool("packages.createShared", "Create and link a new device-wide editable Dart package. Optionally seed it from a local release of the same name and version."),
             mapOf("name" to "dart.catalog", "description" to "List Dart tools registered in this project",
                 "inputSchema" to mapOf("type" to "object", "properties" to emptyMap<String, String>())),
             mapOf("name" to "dart.invoke", "description" to "Call a Dart tool registered by this project",
                 "inputSchema" to AgentHostTools.describe(app, "dart.invoke")["parameters"])
-        )
-
-        private fun sharedTool(name: String, description: String): Map<String, Any> {
-            val fields = when (name) {
-                "packages.shared" -> emptyList()
-                "packages.createShared" -> listOf("name", "version")
-                else -> listOf("name")
-            }
-            return mapOf("name" to name, "description" to description,
-                "inputSchema" to mapOf("type" to "object", "additionalProperties" to false,
-                    "properties" to fields.associateWith { mapOf("type" to "string") }, "required" to fields.take(1)))
+        ) + SourceTools.names.map { name ->
+            val tool = SourceTools.describe(name)
+            mapOf("name" to name, "description" to tool["description"], "inputSchema" to tool["parameters"])
         }
-
         private fun execute(action: String, project: String, permission: String, args: JSONObject): Any? {
             val workspace by lazy { workspace(project, permission) }
             return when (action) {
@@ -304,9 +292,7 @@ internal object LauncherLink {
                     !closed && grant(project) == permission
                 }
                 in LinkPolicy.git -> GitAgentTools.invokeLink(app, project, action, args)
-                "packages.shared" -> DraftTransfer(app, project).metadata(action)
-                "packages.createShared", "packages.link" -> PackageCalls.link(app, project, args.getString("name"),
-                    action == "packages.createShared", args.opt("version") as? String)
+                in SourceTools.names -> SourceTools.invoke(app, project, action, args)
                 "dart.catalog" -> DartAgentTools.catalog(project)
                 "dart.invoke" -> DartAgentTools.invoke(app, project, args.getString("tool"), args.getString("version"),
                     args.getJSONObject("arguments"), UUID.randomUUID().toString()) { Thread.currentThread().isInterrupted }

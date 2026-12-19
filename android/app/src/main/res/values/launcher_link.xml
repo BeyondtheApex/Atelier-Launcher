@@ -18,7 +18,7 @@
     <string name="launcher_link_title">Launcher Link</string>
     <string name="launcher_link_listening">Available to the paired computer</string>
     <string name="agent_remote_access">Allow remote Agent access</string>
-    <string name="agent_remote_note">Paired computers can edit, copy and preview this project and link and edit shared packages. Changes affect all linked projects. Paired computers can enable Git, commit changes, pull and push using the remote configured on this phone. Turning this off disconnects this mount. Only the phone can change your default desktop.</string>
+    <string name="agent_remote_note">Paired computers can edit, copy and preview projects, use Git and edit source packages you select. Scripts can access all Runner data and its device permissions. Grant only necessary permissions. Switching off disconnects the mount.</string>
     <string name="link_denied">Project not shared. Enable remote access in the project Agent settings.</string>
     <string name="link_unpaired">Connect your computer</string>
     <string name="link_ready">Link enabled · Runner ready</string>

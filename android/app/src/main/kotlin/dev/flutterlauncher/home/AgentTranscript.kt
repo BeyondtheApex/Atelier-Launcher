@@ -93,6 +93,7 @@ internal fun explainAgentError(context: Context, code: String): String {
             "output_limit" -> context.getString(R.string.agent_output_limit)
             "context_limit" -> context.getString(R.string.ui_the_input_exceeds_the_model_budget_shorten)
             "provider_context_limit" -> context.getString(R.string.ui_the_service_reported_a_context_overflow_check)
+            "http_400", "http_422" -> context.getString(R.string.agent_request_parameters)
             "http_404" -> context.getString(R.string.ui_endpoint_or_model_not_found_check_the)
             "http_401", "http_403" -> context.getString(R.string.ui_access_denied_check_the_key_and_model)
             "http_429" -> context.getString(R.string.ui_rate_limit_or_quota_reached_try_again)

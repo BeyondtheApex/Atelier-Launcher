@@ -13,7 +13,7 @@ import org.json.JSONObject
 
 /** Called under the host project lock. A retry sends the same generation for the same archive. */
 internal class DraftTransfer(private val context: Context, private val project: String) {
-    init { require(UUID.fromString(project).toString() == project) }
+    init { require(project == ProfileStore.BUILTIN || UUID.fromString(project).toString() == project) }
 
     private val state = context.noBackupFilesDir.toPath().resolve("changes").resolve(project)
     private val pending = state.resolve("runner-edit")
@@ -129,11 +129,11 @@ internal class DraftTransfer(private val context: Context, private val project: 
         RunnerBuildClient.draftArchive(context, project, "", IRunner.DRAFT_SNAPSHOT, null, target)
     }
 
-    fun freeze(template: Boolean = false): ParcelFileDescriptor = runBlocking(Dispatchers.IO) {
+    fun freeze(template: Boolean = false, requested: String? = null): ParcelFileDescriptor = runBlocking(Dispatchers.IO) {
         withRunner(context) { runner, _ ->
             val generation = runner.draftGeneration(IRunner.PROTOCOL_VERSION, project)
             if (generation.isNullOrEmpty()) throw HostError("workspace_missing", "运行器工作副本不存在")
-            runner.freezeDraft(IRunner.PROTOCOL_VERSION, project, generation, template)
+            runner.freezeDraft(IRunner.PROTOCOL_VERSION, project, if (requested == null) generation else "$generation/$requested", template)
         }
     }
 

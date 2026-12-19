@@ -89,6 +89,9 @@ open class FlutterWallpaperService : WallpaperService() {
         var runtime: FlutterEngine? = null
         var channel: MethodChannel? = null
         var bridge: dev.flutterlauncher.contract.LayerBridge? = null
+        private var automation: AutomationBinding? = null
+        private var offsetX = 0
+        private var offsetY = 0
         var sensors: MotionSensors? = null
         var attached = false
         var width = 0
@@ -181,6 +184,14 @@ open class FlutterWallpaperService : WallpaperService() {
                             } catch (e: Exception) { main.post { result.error("storage_error", e.localizedMessage, null) } }
                         }
                     } else result.notImplemented()
+                }
+                if (!isPreview) {
+                    val binding = AutomationBinding(c, v.project(), java.util.UUID.randomUUID().toString(),
+                        "desktop", "wallpaper", screenId)
+                    automation = binding
+                    dev.flutterlauncher.contract.AutomationEndpoint(messenger, android.os.Process.myUid()) {
+                        binding.attach(it, android.os.Process.myUid(), surfaceState().visible, offsetX, offsetY)
+                    }
                 }
                 bridge = dev.flutterlauncher.contract.LayerBridge(c, messenger, if (isPreview) "picker" else "live", "wallpaper", v.project()) { state() }
                 channel = MethodChannel(messenger, "dev.flutterlauncher/live-wallpaper").also {
@@ -283,6 +294,7 @@ open class FlutterWallpaperService : WallpaperService() {
 
         private fun visibility(visible: Boolean) {
             val surface = surfaceState(visible)
+            automation?.update(surface.visible, offsetX, offsetY)
             sensors?.setResumed(surface.visible)
             val lifecycle = runtime?.lifecycleChannel ?: return
             android.util.Log.i("FlutterPaper", "visible=$visible attached=$attached")
@@ -310,6 +322,11 @@ open class FlutterWallpaperService : WallpaperService() {
                 "receivedNs" to SystemClock.elapsedRealtimeNanos()))
         }
         override fun onOffsetsChanged(x: Float, y: Float, xs: Float, ys: Float, xp: Int, yp: Int) {
+            if (xp != offsetX || yp != offsetY) {
+                offsetX = xp
+                offsetY = yp
+                automation?.update(surfaceState().visible, xp, yp)
+            }
             channel?.invokeMethod("offset", mapOf("x" to x, "y" to y, "pixelsX" to xp, "pixelsY" to yp))
         }
         override fun onZoomChanged(zoom: Float) { channel?.invokeMethod("zoom", mapOf("value" to zoom)) }
@@ -326,6 +343,8 @@ open class FlutterWallpaperService : WallpaperService() {
             main.removeCallbacks(watchdog)
             sensors?.clear()
             sensors = null
+            automation?.close()
+            automation = null
             bridge?.close()
             runtime?.destroy()
             runtime = null

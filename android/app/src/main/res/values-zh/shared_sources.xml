@@ -1,12 +1,21 @@
 <resources>
     <string name="shared_title">共享源码包</string>
-    <string name="shared_create">新建并链接 Dart 包</string>
+    <string name="shared_create">新建 Dart 源码包</string>
     <string name="shared_help">在 packages/ 下编辑。所有链接此包的项目都会看到修改，包括已授权远程编辑的项目。构建和导出会保留当时的源码。</string>
     <string name="shared_active">已链接</string>
     <string name="shared_link">链接到此项目</string>
     <string name="shared_delete">删除共享包</string>
     <string name="shared_delete_note">仅可删除没有项目链接的共享包。将永久删除 %1$s 的共享源码。</string>
-    <string name="shared_fork">从此版本创建并链接共享包</string>
+    <string name="shared_fork">从此版本创建源码包</string>
     <string name="shared_linked">已链接 packages/%1$s</string>
     <string name="shared_deleted">已删除共享包 %1$s</string>
+    <string name="runner_script_notice">Dart 脚本可通过 dart:io 读取和修改运行器内的所有项目和源码包，并可使用网络及运行器已获授的系统权限。请按需给开发运行器授予权限。脚本不会直接继承主应用权限。UI 自动化可读取和操作已授权的 Flutter 界面，可能接触敏感内容。仅对可信脚本启用。</string>
+    <string name="runner_script_title">允许运行脚本？</string>
+    <string name="runner_script_skip">不再提示</string>
+    <string name="source_manage">源码包管理</string>
+    <string name="source_edit">允许通过本项目编辑</string>
+    <string name="source_extra">其他源码包</string>
+    <string name="source_used">正在使用的本地源码包</string>
+    <string name="source_add">添加依赖</string>
+    <string name="source_unlink">解除编辑链接</string>
 </resources>

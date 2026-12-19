@@ -42,7 +42,10 @@ internal object ProjectTools {
             "runtime.activate", "runtime.rollback", "preview.start", "preview.restart", "preview.stop" ->
                 RuntimeActions.submit(context, project, call)
             "build.start", "build.status", "build.events", "build.cancel" -> BuildProvider.invoke(context, project, call)
-            "files.applyPatch", "files.diff", "changes.checkpoint", "changes.list", "changes.restore" ->
+            "files.applyPatch" -> if (project == ProfileStore.BUILTIN)
+                HostOperations.value(DraftTransfer(context, project).request(call))
+                else DraftTransfer.invoke(context, project, call)
+            "files.diff", "changes.checkpoint", "changes.list", "changes.restore" ->
                 DraftTransfer.invoke(context, project, call)
             "workspace.locations" -> ProjectLogs(context, project).locations()
             "preview.list", "preview.display" -> PreviewLayers.tools(context, project, call)

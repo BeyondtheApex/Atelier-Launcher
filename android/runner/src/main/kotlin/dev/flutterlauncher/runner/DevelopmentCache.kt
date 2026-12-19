@@ -21,7 +21,7 @@ internal object DevelopmentCache {
     // The service worker serializes bundled-source reads and clears. Seed publication takes this same lock.
     @Synchronized
     fun bytes(context: Context, clear: Boolean): Long {
-        val cache = context.cacheDir.toPath()
+        val cache = context.cacheDir.toPath().toRealPath()
         var bytes = 0L
         Files.newDirectoryStream(cache).use { roots ->
             for (root in roots) {

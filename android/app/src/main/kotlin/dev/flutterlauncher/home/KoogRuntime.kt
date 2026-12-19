@@ -36,6 +36,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
 
+// Koog requires a positive Int and uses a finite default. Each tool round consumes several nodes.
+internal fun launcherAgentConfig(history: Prompt, model: LLModel) =
+    AIAgentConfig(prompt = history, model = model, maxAgentIterations = Int.MAX_VALUE)
+
 /** One cancellable invocation. The client owns protocol encoding and the agent graph owns tool iteration. */
 internal class KoogRuntime(private val context: Context) {
     interface Sink {
@@ -120,8 +124,7 @@ internal class KoogRuntime(private val context: Context) {
                 }
             }
             val history = conversation(messages, tokens.excerpt(memory.prior, summarySpace))
-            val agent = AIAgent(promptExecutor = executor, agentConfig = AIAgentConfig(
-                prompt = history, model = model, maxAgentIterations = 144), toolRegistry = tools.registry,
+            val agent = AIAgent(promptExecutor = executor, agentConfig = launcherAgentConfig(history, model), toolRegistry = tools.registry,
                 strategy = launcherWorkflow(attachments) { tokens.needsCompression(budget, it, overhead()) }) {
                 install(Persistence) { storage = checkpoints }
                 handleEvents {
@@ -190,7 +193,8 @@ internal class KoogRuntime(private val context: Context) {
                 timeoutConfig = ConnectionTimeoutConfig(connectTimeoutMillis = 15000, socketTimeoutMillis = 90000, requestTimeoutMillis = 300000),
                 chatCompletionsPath = uri.rawPath.trimStart('/'), responsesAPIPath = uri.rawPath.trimStart('/'))
             val client = launcherOpenAIClient(ModelVault.decrypt(context, profile.id, profile.endpoint, profile.secret),
-                settings, KtorKoogHttpClient.Factory(base), responses, schemas) { wireUsage = it }
+                settings, KtorKoogHttpClient.Factory(base), responses, schemas, { wireUsage = it },
+                if (sink is AgentSink) profile.effort else "")
             // Retry an agent response through its final frame. Raw Dart streams retain the SDK policy.
             val llm = if (sink is AgentSink) client else RetryingLLMClient(client, RetryConfig.PRODUCTION)
             val executor = object : MultiLLMPromptExecutor(llm) {
@@ -286,9 +290,10 @@ internal class KoogRuntime(private val context: Context) {
                     val outputCount = wireUsage?.get("completion_tokens") ?: meta.outputTokensCount?.toLong()?.takeIf { it >= 0 }
                     val totalCount = wireUsage?.get("total_tokens") ?: meta.totalTokensCount?.toLong()?.takeIf { it >= 0 }
                         ?: if (inputCount != null && outputCount != null) inputCount + outputCount else null
-                    if (totalCount != null || inputCount != null || outputCount != null)
+                    if (totalCount != null || inputCount != null || outputCount != null || wireUsage?.containsKey("reasoning_tokens") == true)
                         sink.usage(JSONObject().put("prompt_tokens", inputCount)
-                            .put("completion_tokens", outputCount).put("total_tokens", totalCount))
+                            .put("completion_tokens", outputCount).put("total_tokens", totalCount)
+                            .put("reasoning_tokens", wireUsage?.get("reasoning_tokens")))
                     (sink as? AgentSink)?.step("model_end", model.effectiveModel.id)
                     if (wireUsage == null) return answer
                     fun count(value: Long?) = value?.takeIf { it <= Int.MAX_VALUE }?.toInt()

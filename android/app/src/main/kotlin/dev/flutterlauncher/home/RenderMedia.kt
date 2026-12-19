@@ -55,7 +55,8 @@ internal object RenderMedia {
     }
 
     fun invoke(context: Context, project: String, owner: String, scope: String, op: String, args: JSONObject, fixed: Boolean,
-               event: (JSONObject) -> Unit, open: (JSONObject) -> ParcelFileDescriptor): Map<String, Any> {
+               event: (JSONObject) -> Unit, live: ((JSONObject) -> Pair<CaptureLayers.Pixels, String>)? = null,
+               open: (JSONObject) -> ParcelFileDescriptor): Map<String, Any> {
         if (op == "status" || op == "cancel") {
             val id = args.getString("job")
             val job = jobs[id]?.takeIf { it.owner == owner && it.scope == scope }
@@ -99,6 +100,15 @@ internal object RenderMedia {
         if (op == "save") {
             val temp = File.createTempFile("still-", ".png", app.cacheDir)
             try {
+                if (live != null) {
+                    val (pixels, layer) = live(request.put("raw", true))
+                    val image = pixels.bitmap()
+                    try {
+                        temp.outputStream().use { check(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+                    } finally { image.recycle() }
+                    return save(temp, "$base.png", false) + mapOf("state" to "done", "layer" to layer,
+                        "width" to pixels.width, "height" to pixels.height)
+                }
                 ParcelFileDescriptor.AutoCloseInputStream(open(request)).use { input ->
                     val bytes = ModelInput.read(app, input, 40 * 1024 * 1024)
                     temp.writeBytes(bytes)
@@ -132,6 +142,7 @@ internal object RenderMedia {
             try {
                 request.put("raw", true)
                 val start = System.nanoTime()
+                val layers = linkedSetOf<String>()
                 var encoderName: String
                 var w = 0
                 var h = 0
@@ -145,7 +156,13 @@ internal object RenderMedia {
                             if (delay > 0) Thread.sleep(delay)
                             for (action in timeline[index].orEmpty()) event(action.getJSONObject("control"))
                         }
-                        DataInputStream(ParcelFileDescriptor.AutoCloseInputStream(open(request)).buffered(65536)).use { input ->
+                        if (live != null) {
+                            val (pixels, layer) = live(request)
+                            layers += layer
+                            w = pixels.width
+                            h = pixels.height
+                            buffer = pixels.bytes
+                        } else DataInputStream(ParcelFileDescriptor.AutoCloseInputStream(open(request)).buffered(65536)).use { input ->
                             w = input.readInt()
                             h = input.readInt()
                             require(w in 2..8192 && h in 2..8192 && w*h <= 9000000)
@@ -160,7 +177,8 @@ internal object RenderMedia {
                 }
                 check(!job.cancelled.get())
                 job.status = mapOf("state" to "done", "frames" to count, "width" to (w and -2), "height" to (h and -2),
-                    "fps" to fps, "encoder" to encoderName, "codec" to codec) + save(temp, "$base.mp4", true)
+                    "fps" to fps, "encoder" to encoderName, "codec" to codec) + save(temp, "$base.mp4", true) +
+                    if (layers.isEmpty()) emptyMap() else mapOf("layer" to (layers.singleOrNull() ?: "mixed"))
             } catch (e: Exception) {
                 job.status = mapOf("state" to if (job.cancelled.get()) "cancelled" else "failed",
                     "error" to (e.message ?: e.javaClass.simpleName).take(240))

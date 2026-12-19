@@ -29,27 +29,6 @@ internal object PackageCalls {
         }
     }
 
-    fun link(context: Context, project: String, name: String, create: Boolean, version: String? = null): Map<String, Any> {
-        DartPackageSpec.name(name)
-        if (create) {
-            val fields = mutableMapOf("name" to name)
-            if (version != null) fields["version"] = DartPackageSpec.version(version)
-            DraftTransfer(context, project).metadata("packages.createShared", fields)
-        }
-        try {
-            PackageResolution.forProject(context, project, "packages.link", name, null, false, null)
-        } catch (failure: Exception) {
-            val code = when (failure) {
-                is HostError -> failure.code
-                is IOException -> "package_io"
-                else -> "invalid_package"
-            }
-            val reason = if (create) "已创建共享包 $name，链接失败，可修复后重试链接：" else ""
-            throw HostError(code, reason + failure.message.orEmpty(), (failure as? HostError)?.details)
-        }
-        return mapOf("name" to name, "path" to "packages/$name", "linked" to true)
-    }
-
     fun lockedVersions(project: ShellProjects.Project): Map<String, String> {
         project.catalog?.getJSONObject("packages")?.let { pins -> return pins.keys().asSequence().associateWith(pins::getString) }
         val path = project.directory().toPath().resolve(PackageResolution.STATE)

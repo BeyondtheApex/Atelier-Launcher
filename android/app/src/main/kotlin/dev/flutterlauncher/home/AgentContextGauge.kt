@@ -69,5 +69,6 @@ import org.json.JSONObject
     fun value(key: String) = if (data.has(key)) format.format(data.optLong(key)) else missing
     return stringResource(R.string.context_reported) + " " + value("prompt_tokens") + " · " +
         stringResource(R.string.context_output) + " " + value("completion_tokens") +
-        if (data.has("total_tokens")) " · Σ " + value("total_tokens") else ""
+        (if (data.has("reasoning_tokens")) " · " + stringResource(R.string.agent_reason_tokens) + " " + value("reasoning_tokens") else "") +
+        (if (data.has("total_tokens")) " · Σ " + value("total_tokens") else "")
 }

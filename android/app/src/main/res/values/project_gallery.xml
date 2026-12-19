@@ -1,0 +1,31 @@
+<resources>
+    <string name="gallery_intro">Swipe to browse, tap a cover for actions</string>
+    <string name="gallery_actions">Show project actions</string>
+    <string name="gallery_details">Details</string>
+    <string name="gallery_tap">Actions</string>
+    <string name="gallery_history">More</string>
+    <string name="gallery_next">Next project</string>
+    <string name="gallery_previous">Previous project</string>
+    <string name="gallery_empty">Add images or videos to cover/</string>
+    <string name="gallery_unavailable">Cover unavailable</string>
+    <string name="gallery_saved">Saved desktop build</string>
+    <string name="gallery_readme">README</string>
+    <string name="gallery_readme_hint">Read the project documentation</string>
+    <string name="gallery_missing">No readable README in the project root.</string>
+    <string name="gallery_read_error">Could not read the README. Check the development runner and project files.</string>
+    <string name="gallery_remote">Load external images</string>
+    <string name="gallery_broken">Image unavailable</string>
+    <string name="gallery_no_home">This project provides a wallpaper only.</string>
+    <string name="manager_tile_add">Add Quick Settings tile</string>
+    <string name="manager_tile_ready">Tap Desktop Manager in Quick Settings to open projects.</string>
+    <string name="manager_tile_manual">Edit Quick Settings and drag Desktop Manager into the active area.</string>
+    <string name="desktop_setup_title">Home and wallpaper</string>
+    <string name="desktop_setup_note">Use the system pickers to select this app for Home and live wallpaper, or continue for now.</string>
+    <string name="desktop_setup_wallpaper">Choose live wallpaper</string>
+    <string name="desktop_setup_done">Set</string>
+    <string name="desktop_setup_skip">Do not show this again</string>
+    <string name="desktop_setup_continue">Go to desktop</string>
+    <string name="desktop_setup_later">Change Home and wallpaper anytime at the bottom of the sidebar or in system settings.</string>
+    <string name="desktop_setup_unavailable">Picker unavailable. Use system settings to choose.</string>
+    <string name="gallery_media_number">Cover %1$d of %2$d</string>
+</resources>

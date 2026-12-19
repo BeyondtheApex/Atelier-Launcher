@@ -8,9 +8,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
-internal class AgentStore(private val context: Context) : SQLiteOpenHelper(context, File(context.noBackupFilesDir, "agents.sqlite").path, null, 6), java.io.Closeable {
+internal class AgentStore(private val context: Context) : SQLiteOpenHelper(context, File(context.noBackupFilesDir, "agents.sqlite").path, null, 7), java.io.Closeable {
     @JvmRecord data class Session(val id: String, val project: String, val profile: String, val binding: String, val tools: List<String>,
-        val state: String, val turn: String, val projects: JSONObject, val managed: Boolean)
+        val state: String, val turn: String, val projects: JSONObject, val managed: Boolean, val preferences: AgentPreferences)
     @JvmRecord data class RecoveryState(val files: Map<String, JSONObject>, val previews: Map<String, JSONObject>)
     @JvmRecord data class Memory(val cursor: Long, val prior: String, val older: String)
     init { setWriteAheadLoggingEnabled(true) }
@@ -24,7 +24,7 @@ internal class AgentStore(private val context: Context) : SQLiteOpenHelper(conte
         db.execSQL("""CREATE TABLE events(id INTEGER PRIMARY KEY AUTOINCREMENT,session TEXT NOT NULL REFERENCES sessions(id),
             turn TEXT NOT NULL,timeMs INTEGER NOT NULL,kind TEXT NOT NULL,data TEXT NOT NULL)""")
         db.execSQL("CREATE INDEX session_events ON events(session,id)")
-        onUpgrade(db, 2, 6)
+        onUpgrade(db, 2, 7)
     }
     override fun onUpgrade(db: SQLiteDatabase, old: Int, next: Int) {
         if (old < 2) db.execSQL("ALTER TABLE turns ADD COLUMN revisions TEXT NOT NULL DEFAULT '{}'")
@@ -35,6 +35,7 @@ internal class AgentStore(private val context: Context) : SQLiteOpenHelper(conte
             db.execSQL("ALTER TABLE sessions ADD COLUMN memoryCursor INTEGER NOT NULL DEFAULT 0")
         }
         if (old < 4) db.execSQL("ALTER TABLE turns ADD COLUMN image TEXT NOT NULL DEFAULT ''")
+        if (old < 7) db.execSQL("ALTER TABLE sessions ADD COLUMN preferences TEXT NOT NULL DEFAULT '{}'")
         if (old < 6) {
             db.execSQL("""CREATE TABLE chat_points(event INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
                 project TEXT NOT NULL, point TEXT UNIQUE NOT NULL, memory TEXT NOT NULL, cursor INTEGER NOT NULL)""")
@@ -60,6 +61,15 @@ internal class AgentStore(private val context: Context) : SQLiteOpenHelper(conte
         val selected = JSONArray(tools)
         db.execSQL("UPDATE sessions SET managed=1,projects=?,tools=? WHERE id=?", arrayOf(projects.toString(), selected.toString(), session.id))
         event(session.id, session.turn, "permissions", JSONObject().put("projects", projects).put("tools", selected))
+    }
+
+    fun settings(session: Session, profile: ModelStore.Profile, effort: String, selection: List<String>) = transaction { db ->
+        val preferences = session.preferences.update(profile.id, effort, selection)
+        val active = if (profile.tools) selection else emptyList()
+        db.execSQL("UPDATE sessions SET profile=?,binding=?,tools=?,preferences=?,managed=1 WHERE id=?",
+            arrayOf(profile.id, profile.binding(), JSONArray(active).toString(), preferences.data.toString(), session.id))
+        if (session.state == "interrupted") snapshot(session.id, session.turn, null)
+        event(session.id, session.turn, "permissions", JSONObject().put("profile", profile.id).put("tools", JSONArray(active)))
     }
 
     fun images(session: String, nonce: String): List<String> =
@@ -278,11 +288,11 @@ internal class AgentStore(private val context: Context) : SQLiteOpenHelper(conte
     @Throws(org.json.JSONException::class)
     fun session(project: String?, id: String): Session {
         val scope = if (project == null) "" else " AND project=? AND managed=0"
-        return readableDatabase.rawQuery("SELECT id,project,profile,binding,tools,state,turn,projects,managed FROM sessions WHERE id=?" + scope,
+        return readableDatabase.rawQuery("SELECT id,project,profile,binding,tools,state,turn,projects,managed,preferences FROM sessions WHERE id=?" + scope,
             if (project == null) arrayOf(id) else arrayOf(id, project)).use { row ->
             if (!row.moveToFirst()) fail("session_missing", R.string.studio_agent_missing)
             Session(id, row.getString(1), row.getString(2), row.getString(3), strings(JSONArray(row.getString(4))),
-                row.getString(5), row.getString(6), grants(row.getString(1), row.getString(7)), row.getInt(8) != 0)
+                row.getString(5), row.getString(6), grants(row.getString(1), row.getString(7)), row.getInt(8) != 0, AgentPreferences(JSONObject(row.getString(9))))
         }
     }
 
@@ -334,7 +344,7 @@ internal class AgentStore(private val context: Context) : SQLiteOpenHelper(conte
                     if (detailed || data.optBoolean("cumulativeUsage")) continue
                     data = data.optJSONObject("usage") ?: continue
                 }
-                for (key in listOf("prompt_tokens", "completion_tokens", "total_tokens"))
+                for (key in listOf("prompt_tokens", "completion_tokens", "total_tokens", "reasoning_tokens"))
                     if (data.has(key)) totals.put(key, totals.optLong(key) + data.getLong(key))
             }
         }

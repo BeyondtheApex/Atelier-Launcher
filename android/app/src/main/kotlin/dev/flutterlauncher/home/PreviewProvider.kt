@@ -30,7 +30,7 @@ open class PreviewProvider : ContentProvider() {
                         val edge = request.optLong("maxEdge", 960L)
                         if (edge !in 128..1600) throw HostError("invalid_argument", "截图尺寸无效")
                         control.withVm { remote ->
-                            RunnerFrame.receive(requireNotNull(context), remote, project, owner.sessionId, edge.toInt(), status)
+                            RunnerFrame.receive(requireNotNull(context), remote, project, owner.sessionId, edge.toInt(), status, request.optString("layer", "auto"))
                         }
                     }
                     "preview.reload" -> control.reload(owner, request)

@@ -13,7 +13,7 @@ internal sealed interface PackagePrompt {
     data class Catalog(val rows: List<Map<String, Any>>) : PackagePrompt
     data class Details(val title: String, val body: String) : PackagePrompt
     data object CreateShared : PackagePrompt
-    data class Shared(val name: String, val linked: Boolean) : PackagePrompt
+    data class Shared(val name: String, val linked: Boolean, val used: Boolean) : PackagePrompt
     data class DeleteShared(val name: String) : PackagePrompt
     data class Directory(val release: LocalPackages.Release?) : PackagePrompt
     data class Plan(val operation: String, val name: String?, val constraint: String?, val digest: String, val body: String) : PackagePrompt
@@ -64,13 +64,13 @@ internal class PackagesState(private val app: Application) : AndroidViewModel(ap
         work(label, {
             val notice = action()
             val catalog = library.list()
-            val record = project?.let { ShellProjects(app).get(it) }
+            val record = project?.takeUnless { it == ProfileStore.BUILTIN }?.let { ShellProjects(app).get(it) }
             val versions = record?.let(PackageCalls::lockedVersions).orEmpty()
             val links = project?.let { id ->
                 val rows = DraftTransfer(app, id).metadata("packages.shared").getJSONArray("packages")
                 List(rows.length()) { i ->
                     val item = rows.getJSONObject(i)
-                    PackagePrompt.Shared(item.getString("name"), item.getBoolean("linked"))
+                    PackagePrompt.Shared(item.getString("name"), item.getBoolean("linked"), item.optBoolean("used"))
                 }
             }.orEmpty()
             Triple(notice, catalog, Triple(record?.name().orEmpty(), versions, links))
@@ -79,18 +79,20 @@ internal class PackagesState(private val app: Application) : AndroidViewModel(ap
             releases = catalog
             projectName = details.first
             locked = details.second
-            message = notice.ifEmpty { if (catalog.isEmpty()) app.getString(R.string.ui_no_packages_yet_import_a_zip_containing) else "" }
+            message = notice.ifEmpty { if (project == null && catalog.isEmpty()) app.getString(R.string.ui_no_packages_yet_import_a_zip_containing) else "" }
         }
     }
 
-    fun link(name: String, create: Boolean, version: String? = null) = update(R.string.ui_resolving_offline_on_device) {
-        try {
-            PackageCalls.link(app, requireNotNull(project), name, create, version)
-            app.getString(R.string.shared_linked, name)
-        } catch (error: HostError) {
-            // Refresh the list even if the new package was created but dependency resolution failed.
-            app.getString(R.string.operation_error, error.localizedMessage)
-        }
+    fun create(name: String, version: String? = null) = update(R.string.ui_saving_dependencies) {
+        val args = mutableMapOf("name" to name)
+        if (version != null) args["version"] = version
+        DraftTransfer(app, requireNotNull(project)).metadata("packages.createShared", args)
+        name
+    }
+
+    fun grant(item: PackagePrompt.Shared, enabled: Boolean) = update(R.string.ui_saving_dependencies) {
+        DraftTransfer(app, requireNotNull(project)).metadata("sources.grant", mapOf("name" to item.name, "enabled" to enabled))
+        app.getString(if (enabled) R.string.shared_active else R.string.source_unlink) + " · " + item.name
     }
 
     fun deleteShared(name: String) = update(R.string.ui_saving_dependencies) {

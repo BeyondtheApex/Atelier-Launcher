@@ -86,11 +86,10 @@ internal object WallpaperDeployment {
         }
     }
 
-    fun open(c: Context, builtin: Boolean = false) {
+    fun open(c: Context, builtin: Boolean = false): Boolean {
         val intent = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
             .putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, ComponentName(c, if (builtin) FolioWallpaperService::class.java else FlutterWallpaperService::class.java))
-        try { c.startActivity(intent) } catch (_: android.content.ActivityNotFoundException) {
-            runCatching { c.startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)) }
-        }
+        return runCatching { c.startActivity(intent) }.isSuccess ||
+            runCatching { c.startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)) }.isSuccess
     }
 }

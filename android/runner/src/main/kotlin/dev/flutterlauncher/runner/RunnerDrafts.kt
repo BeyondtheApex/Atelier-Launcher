@@ -44,11 +44,25 @@ internal class RunnerDrafts(private val context: Context) {
         }
 
     fun freeze(id: String, generation: String, template: Boolean): ParcelFileDescriptor = ProjectWorkspace.exclusive(context, id) { locked ->
-        check(current(pointer(id)) == generation) { "revision_conflict" }
+        check(current(pointer(id)) == generation.substringBefore("/")) { "revision_conflict" }
         val source = workspace(id, locked.files.root).files.root.toRealPath()
-        val include = if (template) dev.flutterlauncher.home.WorkspaceAssets(source, source.resolve(".dart_tool/package_config.json")).templateFiles()
-            else java.util.function.Predicate<java.nio.file.Path> { true }
-        archive(source, id, include)
+        val requested = generation.substringAfter("/", "").ifEmpty { null }
+        if (!template) return@exclusive snapshotFile(id) { ProjectArchive.write(source, it, { true }, false, requested) }
+        // Asset discovery uses real files, including dependencies with no edit mount.
+        val staged = Files.createTempDirectory(context.cacheDir.toPath(), "source-template-")
+        try {
+            ParcelFileDescriptor.AutoCloseInputStream(archive(source, id, { true }, true)).use { ProjectArchive.extract(it, staged) }
+            val filter = dev.flutterlauncher.home.WorkspaceAssets(staged, staged.resolve(".dart_tool/package_config.json")).templateFiles()
+            archive(staged, id, filter)
+        } finally { SharedSources.deleteTree(staged) }
+    }
+
+    fun script(id: String, entry: String?): ParcelFileDescriptor = ProjectWorkspace.exclusive(context, id) { locked ->
+        val source = workspace(id, locked.files.root).files.root.toRealPath()
+        val relative = entry?.let { source.relativize(WorkspaceFiles(source).resolve(it, false)) }
+        val requested = if (relative != null && relative.nameCount >= 3 &&
+            SharedSources.managed(source, source.resolve(relative.subpath(0, 2)))) relative.getName(1).toString() else null
+        snapshotFile(id) { ProjectArchive.write(source, it, { true }, true, requested) }
     }
 
     private fun archive(source: Path, id: String, include: java.util.function.Predicate<Path>, fast: Boolean = false) =
@@ -117,6 +131,7 @@ internal class RunnerDrafts(private val context: Context) {
     private fun workspace(id: String, root: java.nio.file.Path): ProjectWorkspace {
         val active = current(pointer(id)) ?: throw HostError("workspace_missing", "工作副本不存在")
         return ProjectWorkspace(root.resolve(active).toRealPath(), context.noBackupFilesDir.toPath().resolve("changes/$id")).also {
+            SharedDartPackages(context, it.files).sync()
             it.history.recover()
         }
     }
@@ -134,13 +149,24 @@ internal class RunnerDrafts(private val context: Context) {
             }
         }
         require(method in setOf("changes.agentUndo", "files.applyPatch", "files.diff", "changes.list", "changes.checkpoint", "changes.restore", "packages.checkout",
-            "packages.shared", "packages.createShared", "packages.removeShared", "packages.prepareLinks", "packages.pruneLinks", "workspace.replaceFile",
+            "packages.shared", "packages.createShared", "packages.removeShared", "sources.grant", "sources.snapshot", "sources.patch", "sources.copy", "workspace.replaceFile",
             "packages.publishLocal", "packages.applyResolution", "project.summary", "project.capabilities",
-            "project.nativeIssues", "project.fileRevision", "project.sourceFiles", "project.attachment", "project.revision", "project.renders"))
+            "project.nativeIssues", "project.fileRevision", "project.sourceFiles", "project.attachment", "project.revision",
+            "project.renders", "project.deleteRender"))
         require(arguments.statSize in 2L..(96L * 1024 * 1024 + 65536))
         val bytes = ByteArray(arguments.statSize.toInt())
         java.io.DataInputStream(ParcelFileDescriptor.AutoCloseInputStream(arguments.dup())).use { it.readFully(bytes) }
         val args = jsonValue(JSONObject(WorkspaceFiles.decode(bytes))) as Map<*, *>
+        if (id == "builtin") {
+            return synchronized(DevelopmentCache) {
+                val files = BuiltinSources(context).workspace()
+                val shared = SharedDartPackages(context, files)
+                if (method != "files.applyPatch") return@synchronized JSONObject().put("value", shared.manage(method, args))
+                SharedSources.requireLinkedEdits(files, args["edits"] as List<*>)
+                val work = ProjectWorkspace(files.root, context.noBackupFilesDir.toPath().resolve("builtin-edits"))
+                JSONObject().put("value", JSONObject(WorkspaceCalls.invoke(work, ProjectOperation(method, args))))
+            }
+        }
         return ProjectWorkspace.exclusive(context, id) { locked ->
             val project = workspace(id, locked.files.root)
             val root = project.files.root.toRealPath()
@@ -160,11 +186,8 @@ internal class RunnerDrafts(private val context: Context) {
                         java.nio.file.StandardCopyOption.REPLACE_EXISTING)
                     return@exclusive value(JSONObject().put("replaced", true))
                 }
-                "packages.shared" -> return@exclusive value(shared.list())
-                "packages.createShared" -> return@exclusive value(shared.create(args["name"] as String, args["version"] as? String))
-                "packages.removeShared" -> return@exclusive value(shared.remove(args["name"] as String))
-                "packages.prepareLinks" -> return@exclusive value(shared.prepare(args["name"] as? String))
-                "packages.pruneLinks" -> return@exclusive value(shared.prune((args["only"] as? List<*>)?.map { it as String }?.toSet()))
+                "packages.shared", "packages.createShared", "packages.removeShared", "sources.grant" ->
+                    return@exclusive value(shared.manage(method, args))
                 "project.summary" -> {
                     // An incomplete edit is still valid working state; retain the last usable catalog entry.
                     val summary = try { DraftSummary.describe(root) }
@@ -194,8 +217,15 @@ internal class RunnerDrafts(private val context: Context) {
                     }
                     return@exclusive value(JSONObject().put("paths", names))
                 }
-                "project.renders" -> return@exclusive value(dev.flutterlauncher.home.RenderFiles.list(root)
+                "project.renders" -> return@exclusive value(dev.flutterlauncher.home.RenderFiles.list(root, args["covers"] == true)
                     .put("generation", root.fileName.toString()))
+                "project.deleteRender" -> {
+                    if (root.fileName.toString() != args["generation"])
+                        throw HostError("workspace_expired", "Reopen this workspace")
+                    dev.flutterlauncher.home.RenderFiles.delete(root, args["name"] as String,
+                        (args["modified"] as Number).toLong(), (args["bytes"] as Number).toLong())
+                    return@exclusive value(JSONObject().put("deleted", true))
+                }
                 "project.attachment" -> {
                     val path = project.files.resolve(args["path"] as String, false)
                     val bytes = WorkspaceFiles.bytes(path) ?: throw HostError("attachment_missing", "项目文件不存在")
@@ -207,7 +237,7 @@ internal class RunnerDrafts(private val context: Context) {
                 return@exclusive JSONObject().put("value", info)
             }
             if (method == "packages.applyResolution") {
-                val revision = WorkspaceRevision.read(root, byteArrayOf(), "").toHexString()
+                val revision = WorkspaceRevision.read(root, byteArrayOf(), "", (args["requested"] as? String)?.ifEmpty { null }).toHexString()
                 if (revision != args["revision"]) throw HostError("revision_conflict", "依赖或工作副本已改变，请重新查看解析结果")
                 val library = PackageLibrary(context)
                 for ((key, value) in args["packages"] as Map<*, *>) {
@@ -225,8 +255,6 @@ internal class RunnerDrafts(private val context: Context) {
                 return@exclusive JSONObject().put("value", JSONObject().put("path", path))
             }
             val result = WorkspaceCalls.invoke(project, ProjectOperation(method, args))
-            if (method == "changes.restore" && (result["revisions"] as? Map<*, *>)?.containsKey(".dart_tool/package_config.json") == true)
-                shared.restoreLinks()
             value(JSONObject(result))
         }
     }
@@ -274,13 +302,7 @@ internal class RunnerDrafts(private val context: Context) {
                             ParcelFileDescriptor.AutoCloseInputStream(source.dup()).use { ProjectArchive.extract(it, staged) }
                             if (operation == IRunner.DRAFT_CREATE) {
                                 WorkspaceManifest.read(staged)
-                                // Only a direct, same-device copy inherits live dependencies. ZIPs are portable snapshots.
-                                if ('/' in revision) {
-                                    val original = generation(revision.substringAfter('/'))
-                                    val previous = current(pointer(original)) ?: throw HostError("workspace_missing", "原项目已删除")
-                                    val originalRoot = root.parent.resolve(original).resolve(previous).toRealPath()
-                                    SharedDartPackages(context, WorkspaceFiles(originalRoot)).copyLinks(staged.toRealPath())
-                                }
+                                // A copy carries dependency snapshots, never edit grants.
                             }
                             val stream = pointer.startWrite()
                             try {
@@ -352,6 +374,7 @@ internal class RunnerDrafts(private val context: Context) {
                     RunnerLinkFiles.closeProject(id)
                     FrozenInputs.forget(context, id)
                     RunnerCandidates(context, id).remove()
+                    context.getSharedPreferences("source-links", Context.MODE_PRIVATE).edit().remove(id).commit()
                     pointer.delete()
                     collect(null)
                     Files.deleteIfExists(root)
