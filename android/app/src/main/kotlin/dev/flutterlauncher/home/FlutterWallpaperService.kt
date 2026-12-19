@@ -3,6 +3,7 @@ package dev.flutterlauncher.home
 import android.app.WallpaperColors
 import android.content.*
 import android.graphics.Color
+import android.hardware.display.DisplayManager
 import android.os.*
 import android.service.wallpaper.WallpaperService
 import android.view.MotionEvent
@@ -71,7 +72,20 @@ open class FlutterWallpaperService : WallpaperService() {
 
     override fun onCreateEngine(): Engine = Layer()
 
-    private inner class Layer : Engine() {
+    private inner class Layer : Engine(), DisplayManager.DisplayListener {
+        private val displays = getSystemService(DisplayManager::class.java)!!
+        private val screenId get() = if (Build.VERSION.SDK_INT >= 30) displayContext?.display?.displayId ?: 0 else 0
+        private var lastRotation = -1
+
+        override fun onDisplayAdded(displayId: Int) = Unit
+        override fun onDisplayRemoved(displayId: Int) = Unit
+        override fun onDisplayChanged(displayId: Int) {
+            // Opposite landscape orientations can share the same surface size.
+            if (!attached || displayId != screenId) return
+            val rotation = displays.getDisplay(displayId)?.rotation ?: return
+            if (rotation != lastRotation) channel?.invokeMethod("state", state())
+        }
+
         var runtime: FlutterEngine? = null
         var channel: MethodChannel? = null
         var bridge: dev.flutterlauncher.contract.LayerBridge? = null
@@ -101,6 +115,7 @@ open class FlutterWallpaperService : WallpaperService() {
         override fun onCreate(holder: SurfaceHolder) {
             super.onCreate(holder)
             engines.add(this)
+            displays.registerDisplayListener(this, main)
             setTouchEventsEnabled(true)
             setOffsetNotificationsEnabled(true)
         }
@@ -210,6 +225,8 @@ open class FlutterWallpaperService : WallpaperService() {
                 }
                 engine.renderer.addIsDisplayingFlutterUiListener(object : FlutterUiDisplayListener {
                     override fun onFlutterUiDisplayed() {
+                        if (!attached || !surfaceHolder.surface.isValid) return
+                        channel?.invokeMethod("state", state())
                         android.util.Log.i("FlutterPaper", "first frame")
                         main.removeCallbacks(watchdog)
                         if (!confirmed) {
@@ -253,8 +270,16 @@ open class FlutterWallpaperService : WallpaperService() {
 
         private fun surfaceState(requested: Boolean = isVisible) = dev.flutterlauncher.contract.WallpaperSurface(
             attached && surfaceHolder.surface.isValid, requested, width, height, resources.displayMetrics.density,
-            if (Build.VERSION.SDK_INT >= 30) displayContext?.display?.displayId ?: 0 else 0, isPreview)
-        private fun state() = surfaceState().state()
+            screenId, isPreview)
+        // FlutterRenderer resets its display flag on stopRenderingToSurface and
+        // reports a first frame again for each new surface, even with a warm engine.
+        private fun state(surface: dev.flutterlauncher.contract.WallpaperSurface = surfaceState()): Map<String, Any> {
+            lastRotation = displays.getDisplay(surface.displayId)?.rotation ?: 0
+            return surface.state() + mapOf(
+                "rotation" to lastRotation,
+                "frameReady" to (surface.attached && runtime?.renderer?.isDisplayingFlutterUi == true)
+            )
+        }
 
         private fun visibility(visible: Boolean) {
             val surface = surfaceState(visible)
@@ -268,7 +293,7 @@ open class FlutterWallpaperService : WallpaperService() {
                 lifecycle.appIsResumed()
                 if (!confirmed) main.postDelayed(watchdog, 15000)
             } else lifecycle.appIsPaused()
-            channel?.invokeMethod("state", surface.state())
+            channel?.invokeMethod("state", state(surface))
         }
         override fun onVisibilityChanged(visible: Boolean) { visibility(visible) }
         override fun onSurfaceDestroyed(holder: SurfaceHolder) {
@@ -295,6 +320,7 @@ open class FlutterWallpaperService : WallpaperService() {
             palette.getOrNull(2)?.let { Color.valueOf(it) }
         )
         override fun onDestroy() {
+            displays.unregisterDisplayListener(this)
             engines.remove(this)
             main.removeCallbacks(submitPrimary)
             main.removeCallbacks(watchdog)
