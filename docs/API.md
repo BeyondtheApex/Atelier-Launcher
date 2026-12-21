@@ -39,7 +39,7 @@
 | `apps.list`、`apps.watch`、`apps.launch`、`apps.icon` | 获取可启动 Activity、本地化标签、标识和图标，订阅安装／更新／卸载事件并启动选定应用。按桌面所需范围处理包可见性。 |
 | `apps.setNames` | 按 Android 用户序列号与 Activity 组件设置当前桌面配置的显示名和多个搜索别名。空显示名采用系统名称，空别名列表清除别名。`apps.list` 返回生效的 `label`、系统的 `systemLabel`，以及已设置的 `displayName` 和 `aliases`。 |
 | `icons.listPacks`、`icons.resolve` | 查找兼容图标包并解析单应用图标；显示名、搜索别名、图标覆盖、着色和裁切设置保存在项目配置。 |
-| `sensors.list`、`sensors.subscribe`、`sensors.configure`、`sensors.status`、`sensors.events`、`sensors.unsubscribe` | 查询设备传感器及宿主支持情况。[跨引擎共享采样](../packages/launcher_sdk/SCENE_RUNTIME.md)，支持按句柄暂停、调频与查询首样本。按 Android 类型字符串和频率打开订阅，返回引擎内句柄、协商周期及状态。订阅可通过 Dart 流或按游标分页读取。取消可重复调用；释放本引擎句柄无需额外授权。 |
+| `sensors.list`、`sensors.subscribe`、`sensors.configure`、`sensors.status`、`sensors.events`、`sensors.unsubscribe` | 查询设备传感器及宿主支持情况。[跨引擎共享采样](../packages/launcher_sdk/SCENE_RUNTIME.md)，支持按句柄暂停、调频与查询首样本。按 Android 类型字符串和频率打开订阅，返回引擎内句柄、协商周期及状态。重力和加速度计可在订阅时设置 `adaptive: true`，原生层会跳过静止样本，默认关闭。订阅可通过 Dart 流或按游标分页读取。取消可重复调用，释放本引擎句柄无需额外授权。 |
 | `calendar.listCalendars`、`calendar.readEvents`、`calendar.watch` | 枚举可见日历的名称、ID 和项目专属来源标识。按日历、时间区间和字段范围查询事件，可为全天项指定 UTC 日期边界。可见卡片可订阅系统变更后重新查询。读取与监听各自检查声明及 Android 日历权限。 |
 | `contacts.pick`、`contacts.describeSelected`、`contacts.openSelected` | 系统选择器返回项目专属引用。describeSelected 可读取选择时系统提供的显示名，openSelected 打开对应的系统联系人详情。以上操作无需通讯录搜索权限。 |
 | `contacts.search` | 需要联系人搜索时单独声明，检查 Android 联系人读取权限，按查询和所需字段返回结果。 |

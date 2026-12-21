@@ -2,6 +2,29 @@
 
 正式桌面、动态壁纸和 Dart 小组件共用宿主提供的采样、时间及数据交换服务。引入 `package:launcher_sdk/launcher_sdk.dart` 即可使用。低频状态、即时事件和请求应答见 [LAYERS.md](LAYERS.md)。项目自行处理手势、可见区域、滤波和绘制。
 
+固定帧录制期间，参与录制的引擎从共同的 CLOCK_BOOTTIME 起点按视频帧推进 `LayerClock.nowNs()`。此时传感器时间戳仍来自真实时钟，不能用两者之差判断样本年龄。录制结束后恢复正常时钟。详见[自动化录制](../../docs/Agent执行环境规范.md)。
+
+## ASTC 主图
+
+导入 `package:launcher_sdk/astc.dart`。桌面与运行器统一配置 Flutter GPU，项目只需在 Flutter assets 中包含预乘 alpha 的 2D ASTC 4×4 LDR 文件。每边长不超过 4096，且为 4 的倍数。加载和绘制只需 Dart，无需 Kotlin 或自定义渲染管线。加载放在绘制循环外。
+
+```dart
+import 'dart:ui' as ui;
+import 'package:launcher_sdk/astc.dart';
+
+Future<ui.Image> loadLayer(String stem, Future<ui.Image> Function() webp) async {
+  try {
+    final image = await loadAstcImage('$stem.astc');
+    if (image != null) return image;
+  } catch (error) {
+    // Missing asset, invalid header or failed upload. Retry only this layer.
+  }
+  return webp();
+}
+```
+
+不支持 Flutter GPU 或此格式时返回 null。调用方可通过 `Canvas.drawImageRect` 或 `RawImage` 使用返回的图片，在替换或销毁时调用 `image.dispose()`。每个引擎各自拥有图片。此接口只负责加载，WebP 转 ASTC 可在资源制作阶段离线执行。
+
 ## 共享传感器
 
 [MotionHub](../../android/app/src/main/kotlin/dev/flutterlauncher/home/MotionHub.kt) 运行在宿主默认进程。每种支持的默认传感器只有一个系统监听，工作线程合并各引擎可见且未暂停的需求。桌面、正式壁纸和使用真实数据的预览经过同一仲裁。模拟预览保持独立。原来的 watch、兼容加速度流和游标接口都在 [MotionSensors](../../android/app/src/main/kotlin/dev/flutterlauncher/home/MotionSensors.kt) 汇合。
@@ -28,12 +51,20 @@ try {
 
 - 订阅和状态查询异步完成。connecting 表示正在连接，active 表示已注册，hasSample 表示当前活动阶段收到过数据。用 lastTimestampNs 与 LayerClock.nowNs() 判断年龄，检查 observedHz、periodUs、hardwarePeriodUs、owners 和 reason 区分实收速率、逻辑请求、系统请求及限频原因。模拟源只返回部分字段。
 - 每引擎最多 32 个普通句柄，每句柄保留 64 条记录。readInto 复用调用方数组，内部沿用受权限控制的分页路径。watch 暂停释放句柄并在恢复时新建。显式 session.pause 保留游标和历史。订阅方慢时 Binder 只留一个在途样本和最新待发样本。dropped 统计本句柄历史覆盖，硬件未交付及上游合并的样本不进入该计数。
-- 系统注册取有效请求中最快的周期，并受硬件、200 Hz 上限、省电与温控约束。省电模式请求约 30 Hz，严重热限制约 15 Hz，实际回调由系统决定。on-change 源按变化交付。屏幕关闭、最后一个需求撤销或客户端死亡时释放相应监听。项目对局部离屏与静止主动 pause，需要倾斜唤醒时另选可用低功耗源。
+- 系统注册取有效请求中最快的周期，并受硬件、200 Hz 上限、省电与温控约束。省电模式请求约 30 Hz，严重热限制约 15 Hz，实际回调由系统决定。on-change 源按变化交付。屏幕关闭、最后一个需求撤销或客户端死亡时释放相应监听。项目对局部离屏主动 pause。
 - 支持设备提供的加速度、线加速度、重力、陀螺仪、磁场、旋转矢量、未校准量、光照、距离、气压、温湿度等。查询 list 的 supported、reportingMode、wakeUp、minDelayUs、maxDelayUs 和 powerMa。不同类型可能共用底层芯片，注册统计以 Android 传感器为单位。
+
+### 视差和倾斜输入
+
+`LauncherSensors.watch('android.sensor.gravity', hz: 30, adaptive: true)` 或 `subscribe` 的同名参数可开启原生静止节流。只有重力和加速度计支持该选项。默认关闭，连续记录、积分和需要完整游标历史的订阅应保持默认。模拟预览按原有脚本产生变化，切回真机时保留订阅策略。
+
+原生层以固定参考向量判断累计变化。重力阈值为 0.015 m/s²，加速度计为 0.04 m/s²。稳定 650 ms 后停止交付样本，静止样本不进入历史，不增加 dropped。低频监听继续探测运动，下一条越过阈值的有效读数会恢复交付。静置时请求至多约 15 Hz，按 15 Hz 估算，首次倾斜可能要等约 67 ms 才被采到，系统实际周期和调度还会影响延迟。不需要倾斜唤醒时仍应 pause 或 close。
+
+同一引擎、同一传感器的活跃订阅全部选择自适应时，MotionHub 在 Binder 前抑制静止样本。混合订阅时，原生引擎端为自适应句柄单独过滤，连续句柄保留原有速率。物理监听按所有引擎的最高有效需求仲裁。调频时先接入新监听再释放旧监听，避免设备重置重力估算。`status()` 中 adaptive 表示订阅策略，reason 可为 idle，hardwarePeriodUs 表示实际请求周期。省电、温控和屏幕状态优先。
 
 ## 时钟与端点
 
-LayerIpc.instance.surfaceInfo() 或 LayerBuffer.capabilities() 返回角色、显示器、旋转、刷新率、尺寸、可见性、协议版本和共享内存可用性。正式壁纸与预览的 LiveWallpaper.events 触摸带 uptimeMs、receivedNs 和指针标识。LayerClock.nowNs() 使用 CLOCK_BOOTTIME，与 SensorEvent.timestamp 对齐。LayerClock.calibrate() 返回 uptime 到 BOOTTIME 的 offsetNs 与估算误差，深睡恢复后重新取样。最终合成由 Android 决定，两个独立引擎可能在不同显示帧呈现。
+LayerIpc.instance.surfaceInfo() 或 LayerBuffer.capabilities() 返回角色、显示器、旋转、刷新率、尺寸、可见性、协议版本和共享内存可用性。正式壁纸与预览的 LiveWallpaper.events 触摸带 uptimeMs、receivedNs 和指针标识。LayerClock.nowNs() 使用 CLOCK_BOOTTIME，与 SensorEvent.timestamp 对齐。LayerClock.calibrate() 返回 uptime 到 BOOTTIME 的 offsetNs 与估算误差，深睡恢复后重新取样。取样跨度在 1 ms 以内时，LayerClock.frameUs(nowUs) 在 Flutter 帧回调阶段将原始帧时间换到开机时钟，供动画插值。固定录制、帧外、时间超前或落后超过 50 ms 时直接使用传入时间。发送时间和包龄始终使用实际时钟。最终合成由 Android 决定，两个独立引擎可能在不同显示帧呈现。
 
 ## 定长通道
 
@@ -70,7 +101,8 @@ void consume() {
 | readBatch(bytes, after: ...) | 连续填入记录，返回每项的 epoch、sequence、sourceNs、commitNs、dropped 和 updated。代际变化后从零开始 |
 | state 与 connection | offline、online、incompatible、closed。端点断开后清除读侧缓存并解除映射，重连再次协商 |
 | changes | 可合并通知。共享模式没有订阅者时无需逐条跨进程通知。写端 notifyHz 可限制通知频率，0 表示无额外限速 |
-| metrics() | 查看 written、deliveries、merged、mergedInDart、inFlight、pending、connected 和 shared |
+| setFramePolling(active) | 仅共享读端使用，由一个消费者负责。开启后按帧读取最新值，关闭后恢复通知，写端补发最新记录的可读信号。接收方按序号去重。务必在隐藏、断线、停止采样时关闭 |
+| metrics() | 查看 written、deliveries、merged、mergedInDart、inFlight、pending、connected、polling、lastRead 和 shared |
 
 默认 binary 将头与载荷编码到一条二进制记录，发送端合并，接收端确认后再发下一条，历史只包含实际收到的记录。shared 使用 [ASharedMemory](../../android/runner-contract/src/main/cpp/layer_buffer.c) 和 [私有 FFI](lib/src/layer_memory.dart)。建立写映射后限制新映射只读，经 Binder 向匹配端传递描述符。每槽位用原子字和前后版本校验，读取最多两次。Dart 每 isolate 复用一块 4128 B 暂存区，调用方持有独立数组。共享数据不经平台通道逐条转发。选择 shared 前查能力，映射失败或协议不兼容时双方关闭后按相同配置改用 binary。低频状态可继续使用 LayerTopic。
 

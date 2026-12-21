@@ -34,8 +34,16 @@ DisplayPreferences 接收 LauncherDisplay 的 activeMode、supportedModes 和 se
 LayerSession 处理单写入方的定长 Float64List 快照。先用 SessionClock(LayerClock.nowNs) 固定本引擎的时间基准，应用动画统一取 nowUs。两端使用相同的字段数、通道版本和写入角色。传入 LayerIpc.instance.connection 和 openBuffer，然后调用 start，传入当前 connected 和宿主支持的 preferShared。LayerPort 将 SDK 的缓冲区转成读写回调，示例见 [Motion._openBuffer](../../default-project/lib/folio/motion.dart)。
 
 - 写端传 snapshot 和 LayerTopic.emit，状态变化时调用 send。重连重新读取当前快照。共享内存打开失败时尝试二进制缓冲区，缓冲区离线、写入失败或争用时通过普通消息发送。不要给同一快照另开一条无序号的发布路径。
-- 读端传 messages、receive 和可选的 valid。每条记录在业务字段前增加三个 Float64，依次为写入方代号、序号和共同时间戳（微秒）。同代重复或过期消息、旧代、非有限数值以及超过 maxAge 的包会被丢弃。默认时限 10 秒。同一设备有共同时间时默认以开机微秒为代号，缺失时使用系统时间。调用方也可注入严格递增的 epoch。
+- 读端传 messages、receive 和可选的 valid。每条记录在业务字段前增加四个 Float64，依次为写入方代号、序号、共同时间戳（微秒）和连续输入标志（0 或 1）。单条最多 508 个业务字段。同代重复或过期消息、旧代、非有限数值以及超过 maxAge 的包会被丢弃。默认时限 10 秒。同一设备有共同时间时默认以开机微秒为代号，缺失时使用系统时间。调用方也可注入严格递增的 epoch。
 - 没有共同时间时 receive 的第二个参数为 false。此时只比较代号与序号，应用按收到的进度更新。配对状态由项目根据可见性和就绪通知决定。用 onDisconnect 撤销配对，onReconnect 重报就绪，结束时 close。快照适合覆盖状态，单次动作请另走事件通道。
+
+### 连续输入与动画
+
+每个 LayerSession 只承载最新状态。写端传入 `continuous`，在拖动期间返回 true。写端用 FramePump.wake() 合并本地刷新，每次移动立即更新模型并调用 send()，这样松手可以直接取最后的坐标。松手、取消、隐藏和接管时先 stop()，再写入动画段或终态。LayerPort.write 必须同步消费记录，测试或适配器需要保存内容时自行复制。普通异步消息持有独立副本。
+
+读端传入 `frames`，由 Flutter 的 scheduleFrameCallback 和 cancelFrameCallbackWithId 组成。只有共享内存的读端提供 `LayerPort.setPolling`，接到 true 时暂停逐条通知，接到 false 时恢复通知并补发最新序号。读端在首条连续输入到达后逐帧读取，连续三个空帧、终态或断线时停止。在可见性回调调用 setVisible，隐藏时保留控制消息。未提供帧调度器或使用二进制通道时继续按通知读取。固定录制时写端应标记为非连续。
+
+用 metrics() 查看写入次数、普通消息回退次数、通知次数、读取次数、接受次数、采样启动次数、当前采样状态和最近一次接受时的包龄。包龄只表示送达时间，不能代替合成显示时间。
 
 ## 传感器采样权与工作资料
 

@@ -39,11 +39,13 @@ class LauncherSensorSession {
   LauncherSensorSession._(Map<Object?, Object?> row)
     : handle = row['handle'] as String,
       type = row['type'] as String,
+      adaptive = row['adaptive'] == true,
       mode = row['mode'] as String,
       initialState = row['state'] as String,
       _periodUs = row['periodUs'] as int;
 
   final String handle, type, mode, initialState;
+  final bool adaptive;
 
   /// Negotiated period. On-change hardware reports changes rather than periodic samples.
   int _periodUs;
@@ -116,19 +118,27 @@ class LauncherSensors {
   static Future<List<Map<Object?, Object?>>> list() =>
       LauncherHost.listSensors();
 
+  /// Opt in to native idle suppression for gravity or accelerometer tilt.
+  /// Adaptive streams omit stationary samples from both events and history.
   static Future<LauncherSensorSession> subscribe(
     String type, {
     required double hz,
+    bool adaptive = false,
   }) async => LauncherSensorSession._(
     (await LauncherHost.invoke<Map<Object?, Object?>>('sensors.subscribe', {
       'type': type,
       'hz': hz,
+      if (adaptive) 'adaptive': true,
     }))!,
   );
 
   /// Each listener owns a single-subscription stream. Pausing releases the
   /// handle. Resuming starts a fresh sampling session with a new cursor.
-  static Stream<SensorSample> watch(String type, {required double hz}) {
+  static Stream<SensorSample> watch(
+    String type, {
+    required double hz,
+    bool adaptive = false,
+  }) {
     late StreamController<SensorSample> controller;
     LauncherSensorSession? session;
     StreamSubscription<dynamic>? events;
@@ -144,7 +154,7 @@ class LauncherSensors {
             await session?.close();
             session = null;
             if (!active || current != generation) return;
-            final opened = await subscribe(type, hz: hz);
+            final opened = await subscribe(type, hz: hz, adaptive: adaptive);
             session = opened;
             if (current != generation)
               return; // Queued cancellation releases the handle.

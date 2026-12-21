@@ -45,18 +45,40 @@ class MotionHub : Service() {
     private fun refresh() = feeds.values.toList().forEach { it.configure() }
 
     private data class Reading(val timestamp: Long, val accuracy: Int, val values: FloatArray)
-    private class Consumer(val peer: IMotionClient, val generation: Long, val period: Int) {
+    private class Consumer(val peer: IMotionClient, val generation: Long, val period: Int, val gate: MotionGate?) {
         var waiting = false
         var pending: Reading? = null
         var next = 0L
     }
 
-    private inner class Source(val sensor: Sensor) : SensorEventListener {
+    private inner class Source(val sensor: Sensor) {
         val clients = mutableMapOf<IBinder, Consumer>()
+        private var listener: SensorEventListener? = null
         var received = 0L
         var delivered = 0L
         var registered = 0
         var latest: Reading? = null
+
+        // Some gravity sensors reset fusion when the last listener detaches.
+        // Hand over on the same worker, ignoring callbacks from the old queue.
+        fun setPeriod(period: Int) {
+            val previous = listener
+            if (period == 0) {
+                listener = null
+            } else {
+                val next = object : SensorEventListener {
+                    override fun onSensorChanged(event: SensorEvent) {
+                        if (listener === this) sample(event)
+                    }
+                    override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
+                }
+                if (!runCatching { manager.registerListener(next, sensor, period, queue) }.getOrDefault(false)) return
+                listener = next
+            }
+            registered = period
+            if (previous != null) manager.unregisterListener(previous, sensor)
+        }
+
         fun configure() {
             val reason = when {
                 !power.isInteractive -> "screenOff"
@@ -70,19 +92,26 @@ class MotionHub : Service() {
                 else -> 5000
             }
             val desired = if (reason == "screenOff" || clients.isEmpty()) 0
-                else maxOf(minPeriod, clients.values.minOf { it.period })
+                else maxOf(minPeriod, clients.values.minOf { it.gate?.periodUs(it.period) ?: it.period })
                     .coerceAtMost(sensor.maxDelay.takeIf { it > 0 } ?: Int.MAX_VALUE)
             if (desired != registered) {
-                if (registered != 0) manager.unregisterListener(this, sensor)
-                registered = 0
+                setPeriod(desired)
                 latest = null
-                clients.values.forEach { it.pending = null; it.next = 0 }
-                if (desired > 0 && runCatching { manager.registerListener(this, sensor, desired, queue) }.getOrDefault(false))
-                    registered = desired
+                clients.values.forEach {
+                    it.next = 0
+                    if (desired == 0) {
+                        it.pending = null
+                        it.gate?.reset()
+                    }
+                }
             }
             clients.values.forEach { c ->
                 runCatching { c.peer.state(sensor.type, c.generation, registered,
-                    if (registered == 0 && desired != 0) "unavailable" else reason, clients.size) }
+                    when {
+                        registered == 0 && desired != 0 -> "unavailable"
+                        reason == "ok" && c.gate?.idle == true -> "idle"
+                        else -> reason
+                    }, clients.size) }
             }
         }
         fun deliver(c: Consumer, r: Reading) {
@@ -93,21 +122,32 @@ class MotionHub : Service() {
                 c.peer.sample(sensor.type, c.generation, r.timestamp, r.accuracy, r.values)
             } catch (_: RemoteException) { queue.post { drop(c.peer.asBinder()) } }
         }
-        override fun onSensorChanged(event: SensorEvent) {
+        private fun sample(event: SensorEvent) {
             if (registered == 0) return
             received++
-            val r = Reading(event.timestamp, event.accuracy, event.values.copyOf())
+            val ns = event.timestamp
+            val v = event.values
             val change = sensor.reportingMode == Sensor.REPORTING_MODE_ON_CHANGE
-            if (change) latest = r
+            var reading: Reading? = if (change) Reading(ns, event.accuracy, v.copyOf()) else null
+            if (change) latest = reading
+            var rateChanged = false
             clients.values.forEach { c ->
-                if (change || r.timestamp + 1000000L >= c.next) {
+                if (change || ns + 1000000L >= c.next) {
+                    val gate = c.gate
+                    if (gate != null) {
+                        val idle = gate.idle
+                        val send = v.size >= 3 && gate.accept(ns, v[0], v[1], v[2])
+                        if (idle != gate.idle) rateChanged = true
+                        if (!send) return@forEach
+                    }
                     val step = maxOf(c.period, registered) * 1000L
-                    c.next = if (c.next == 0L) r.timestamp + step else c.next + (1 + maxOf(0L, r.timestamp - c.next) / step) * step
+                    c.next = if (c.next == 0L) ns + step else c.next + (1 + maxOf(0L, ns - c.next) / step) * step
+                    val r = reading ?: Reading(ns, event.accuracy, v.copyOf()).also { reading = it }
                     deliver(c, r)
                 }
             }
+            if (rateChanged) configure()
         }
-        override fun onAccuracyChanged(sensor: Sensor, accuracy: Int) = Unit
     }
 
     private fun drop(token: IBinder) {
@@ -119,7 +159,7 @@ class MotionHub : Service() {
     }
 
     private val api = object : IMotionHub.Stub() {
-        override fun configure(client: IMotionClient, type: Int, generation: Long, periodUs: Int) {
+        override fun configure(client: IMotionClient, type: Int, generation: Long, periodUs: Int, adaptive: Boolean) {
             queue.post {
                 val token = client.asBinder()
                 if (periodUs == 0) {
@@ -142,7 +182,8 @@ class MotionHub : Service() {
                     deaths[token] = death
                 }
                 val source = feeds.getOrPut(type) { Source(sensor) }
-                val consumer = Consumer(client, generation, periodUs)
+                val gate = if (adaptive) MotionSensors.motionGate(type) else null
+                val consumer = Consumer(client, generation, periodUs, gate)
                 source.clients[token] = consumer
                 source.configure()
                 source.latest?.let { source.deliver(consumer, it) }
@@ -162,7 +203,7 @@ class MotionHub : Service() {
     override fun dump(fd: java.io.FileDescriptor, writer: java.io.PrintWriter, args: Array<out String>) {
         val snapshot = java.util.concurrent.FutureTask {
             feeds.map { (type, s) ->
-                "type=$type owners=${s.clients.size} hardwareUs=${s.registered} received=${s.received} submitted=${s.delivered} inFlight=${s.clients.values.count { it.waiting }}"
+                "type=$type owners=${s.clients.size} hardwareUs=${s.registered} received=${s.received} submitted=${s.delivered} inFlight=${s.clients.values.count { it.waiting }} idle=${s.clients.values.count { it.gate?.idle == true }}"
             }
         }
         queue.post(snapshot)
@@ -174,7 +215,7 @@ class MotionHub : Service() {
         unregisterReceiver(powerEvents)
         thermalStop?.invoke()
         queue.post {
-            feeds.values.forEach { manager.unregisterListener(it) }
+            feeds.values.forEach { it.setPeriod(0) }
             feeds.clear()
             deaths.keys.toList().forEach(::drop)
         }

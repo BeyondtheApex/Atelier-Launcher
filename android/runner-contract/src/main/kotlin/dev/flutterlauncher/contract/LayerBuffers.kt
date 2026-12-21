@@ -76,7 +76,10 @@ internal class LayerBuffers(
                     putInt("size", bytes)
                     putInt("capacity", capacity)
                 }
-                if (code == OFFER) putParcelable("fd", descriptor)
+                // A same-process Messenger passes the actual object. Give the
+                // reader its own descriptor so closing it cannot break reattach.
+                if (code == OFFER) putParcelable("fd",
+                    if (target.binder is Binder) descriptor?.dup() else descriptor)
                 if (code == WATCH) putBoolean("watch", subscribed)
                 if (data != null) putByteArray("payload", data)
             }
@@ -119,6 +122,9 @@ internal class LayerBuffers(
             sending = true
             pending = false
             deliveries++
+            if (Build.VERSION.SDK_INT >= 29 && Trace.isEnabled()) {
+                Trace.setCounter("Layer.deliveries", deliveries)
+            }
             send(DATA, latest)
         }
 
@@ -199,6 +205,10 @@ internal class LayerBuffers(
                     "ack" -> { if (slot.remote == call.argument<Number>("remote")?.toLong()) slot.send(ACK); reply.success(null) }
                     "watch" -> {
                         slot.subscribed = call.argument<Boolean>("enabled") == true
+                        if (Build.VERSION.SDK_INT >= 29 && Trace.isEnabled()) {
+                            Trace.setCounter("Layer.readSeq", call.argument<Number>("sequence")?.toLong() ?: 0L)
+                            Trace.setCounter("Layer.polling", if (slot.subscribed) 0L else 1L)
+                        }
                         if (slot.remote != 0L) slot.send(WATCH)
                         reply.success(null)
                     }

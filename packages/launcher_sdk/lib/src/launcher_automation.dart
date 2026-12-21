@@ -45,6 +45,8 @@ class LauncherAutomation {
   }
 
   Duration? _origin;
+  static int? _layerTimeNs;
+  static int? get layerTimeNs => _layerTimeNs;
   ui.FrameCallback? _begin;
   ui.VoidCallback? _draw;
   Timer? _watchdog;
@@ -52,6 +54,7 @@ class LauncherAutomation {
     if (_origin == null) return;
     final binding = WidgetsBinding.instance;
     _origin = null;
+    _layerTimeNs = null;
     _watchdog?.cancel();
     final dispatcher = binding.platformDispatcher;
     dispatcher.onBeginFrame = _begin;
@@ -60,7 +63,7 @@ class LauncherAutomation {
     dispatcher.scheduleFrame();
   }
 
-  Future<void> _step(int frame, int timeUs) async {
+  Future<void> _step(int frame, int timeUs, int? clockNs) async {
     final binding = WidgetsBinding.instance;
     final dispatcher = binding.platformDispatcher;
     if (_origin == null) {
@@ -72,6 +75,7 @@ class LauncherAutomation {
     }
     _watchdog?.cancel();
     _watchdog = Timer(const Duration(seconds: 12), _resume);
+    _layerTimeNs = clockNs;
     await LauncherRenderClock.callback?.call(
       frame,
       Duration(microseconds: timeUs),
@@ -86,8 +90,13 @@ class LauncherAutomation {
       _resume();
       return Uint8List.fromList([1]);
     }
-    if (args['timeUs'] != null)
-      await _step(args['frame'] as int, args['timeUs'] as int);
+    if (args['timeUs'] != null) {
+      await _step(
+        args['frame'] as int,
+        args['timeUs'] as int,
+        args['clockNs'] as int?,
+      );
+    }
     final view = WidgetsBinding.instance.renderViews.single;
     final scale = (args['scale'] as num? ?? 1).toDouble();
     final selector = args['element'] as Map?;

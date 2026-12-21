@@ -196,7 +196,8 @@ internal class PreviewSensors(
             val hz = requireNotNull(call.argument<Number>("hz")).toDouble()
             if (!hz.isFinite() || hz <= 0) throw HostError("invalid_argument", "采样频率必须大于零")
             if (bindings.size >= 32) throw HostError("resource_limit", "订阅已满")
-            val sub = SensorSubscription(UUID.randomUUID().toString(), samplePeriod(hz), null, null)
+            val sub = SensorSubscription(UUID.randomUUID().toString(), samplePeriod(hz), null, null,
+                if (call.argument<Boolean>("adaptive") == true) MotionSensors.motionGate(Sensor.TYPE_ACCELEROMETER) else null)
             samples[sub.handle] = Simulated(sub).also { it.resume(resumed) }
             sub.description(sensorType, false)
         }

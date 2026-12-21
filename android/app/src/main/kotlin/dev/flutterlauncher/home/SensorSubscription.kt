@@ -9,7 +9,8 @@ import java.util.ArrayDeque
 
 /** Push and cursor readers consume the same bounded history independently. */
 internal class SensorSubscription(
-    val handle: String, var periodUs: Int, messenger: BinaryMessenger?, legacySink: EventChannel.EventSink?
+    val handle: String, var periodUs: Int, messenger: BinaryMessenger?, legacySink: EventChannel.EventSink?,
+    val gate: MotionGate? = null
 ) : EventChannel.StreamHandler {
     var paused = false
     fun changePeriod(period: Int) {
@@ -54,7 +55,7 @@ internal class SensorSubscription(
     fun description(type: String, onChange: Boolean): Map<String, Any> = mapOf(
         "handle" to handle, "type" to type, "periodUs" to periodUs,
         "hasSample" to (state == "active" && sequence > stateStart), "lastTimestampNs" to latestNs,
-        "mode" to if (onChange) "onChange" else "continuous", "state" to state)
+        "mode" to if (onChange) "onChange" else "continuous", "state" to state, "adaptive" to (gate != null))
 
     // Keep the cursor monotonic for existing polling clients, without exposing
     // readings from the previous source after the user switches away from it.
@@ -69,6 +70,7 @@ internal class SensorSubscription(
 
     fun state(value: String) {
         if (state == value) return
+        gate?.reset()
         state = value
         nextSampleNs = 0
         stateStart = sequence

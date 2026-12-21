@@ -23,7 +23,7 @@ void main() {
         onError: errors.add,
         onDisconnect: () => lost++,
         openBuffer: (shared, bytes) async {
-          expect(bytes, 32);
+          expect(bytes, 40);
           attempts.add(shared);
           if (shared) throw UnsupportedError('no shared memory');
           return LayerPort(
@@ -31,7 +31,7 @@ void main() {
             connections: states.stream,
             write: (packet) {
               if (busy) return false;
-              buffer.add(packet);
+              buffer.add(Float64List.fromList(packet));
               return true;
             },
             close: () async {
@@ -85,7 +85,7 @@ void main() {
         double sequence,
         double value, [
         double time = 20000000,
-      ]) => Float64List.fromList([epoch, sequence, time, value]);
+      ]) => Float64List.fromList([epoch, sequence, time, 0, value]);
       final link = LayerSession(
         clock: SessionClock(() => 20000000000),
         fields: 1,

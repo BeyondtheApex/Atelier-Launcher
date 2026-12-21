@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:typed_data';
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import 'launcher_automation.dart' show LauncherAutomation;
 import 'layer_memory_stub.dart'
     if (dart.library.ffi) 'layer_memory.dart'
     as native;
@@ -14,20 +16,36 @@ enum LayerTransport { binary, shared }
 
 enum LayerConnection { offline, online, incompatible, closed }
 
-/// Android CLOCK_BOOTTIME, shared with SensorEvent.timestamp.
+/// Android CLOCK_BOOTTIME, stepped from a shared origin during fixed recording.
 abstract final class LayerClock {
-  static int nowNs() => native.nowNs();
+  static int nowNs() => LauncherAutomation.layerTimeNs ?? native.nowNs();
+  static bool get stepped => LauncherAutomation.layerTimeNs != null;
+  static int? _offsetNs;
+
+  /// Project the engine's raw vsync into the same boot clock as the peer.
+  /// Outside a frame, during fixed capture or with a stale calibration use
+  /// the caller's clock. Do not use this timestamp for packet ordering.
+  static int frameUs(int nowUs) {
+    final offset = _offsetNs;
+    if (offset == null || stepped) return nowUs;
+    final binding = SchedulerBinding.instance;
+    if (binding.schedulerPhase != SchedulerPhase.transientCallbacks)
+      return nowUs;
+    final frame =
+        binding.currentSystemFrameTimeStamp.inMicroseconds + offset ~/ 1000;
+    return frame <= nowUs && nowUs - frame <= 50000 ? frame : nowUs;
+  }
 
   /// Sample again after suspend/resume. The midpoint compensates for the
   /// interval between the two CLOCK_BOOTTIME reads on the Android thread.
   static Future<({int offsetNs, int uncertaintyNs})> calibrate() async {
+    _offsetNs = null;
     final data = await LayerBuffer.capabilities();
     final span = data['uncertaintyNs'] as int;
-    return (
-      offsetNs:
-          (data['elapsedNs'] as int) - (data['uptimeNs'] as int) - span ~/ 2,
-      uncertaintyNs: (span + 1) ~/ 2,
-    );
+    final offset =
+        (data['elapsedNs'] as int) - (data['uptimeNs'] as int) - span ~/ 2;
+    if (span >= 0 && span <= 1000000) _offsetNs = offset;
+    return (offsetNs: offset, uncertaintyNs: (span + 1) ~/ 2);
   }
 }
 
@@ -121,14 +139,25 @@ class LayerBuffer {
   LayerConnection get state => _state;
   Stream<LayerConnection> get connection => _states.stream;
   Stream<void> get changes => _changes.stream;
-  bool _notify = false, _busy = false, _queued = false;
+  bool _notify = false, _busy = false, _queued = false, _polling = false;
   int _remote = 0, _written = 0, _last = 0, _merged = 0;
   Uint8List? _pending;
   Map<String, Object> get _args => {'id': _id, 'name': name};
 
+  /// Suspend per-write wakeups while a single consumer samples the latest
+  /// shared snapshot each frame. Re-arming WATCH asks the writer to replay
+  /// its latest sequence, even if it was written while WATCH was disabled.
+  void setFramePolling(bool active) {
+    if (!shared || isWriter || _polling == active) return;
+    _polling = active;
+    if (_changes.hasListener) _watch(!active);
+  }
+
   void _watch(bool enabled) {
     if (!shared || isWriter || _state == LayerConnection.closed) return;
-    unawaited(_control('watch', {'enabled': enabled}));
+    unawaited(
+      _control('watch', {'enabled': enabled && !_polling, 'sequence': _last}),
+    );
   }
 
   Future<void> _control(String command, Map<String, Object?> args) async {
@@ -146,6 +175,7 @@ class LayerBuffer {
     final remote = row[1] as int;
     switch (call.method) {
       case 'watch':
+        if (remote != b._remote) return;
         b._notify = row[2] == true;
         if (b._notify && b._written > 0) b._offer(null);
       case 'record':
@@ -289,6 +319,8 @@ class LayerBuffer {
     ...?(await _bridge.invokeMapMethod<String, dynamic>('metrics', _args)),
     'written': _written,
     'mergedInDart': _merged,
+    'polling': _polling,
+    'lastRead': _last,
     'shared': shared,
   };
 

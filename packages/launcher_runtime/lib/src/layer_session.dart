@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'frame_pump.dart';
+
 /// Both engines should inject LayerClock.nowNs. If unavailable, only local
 /// intervals can be measured. Select the time base before starting any motion.
 final class SessionClock {
@@ -33,6 +35,7 @@ final class LayerPort {
     this.changes,
     this.read,
     this.write,
+    this.setPolling,
   });
   final bool Function() online;
   final Stream<bool> connections;
@@ -40,6 +43,10 @@ final class LayerPort {
   final Stream<void>? changes;
   final Float64List? Function()? read;
   final bool Function(Float64List)? write;
+
+  /// Only for a shared reader. On false the port must re-arm notifications
+  /// and signal any write that raced the last poll.
+  final void Function(bool active)? setPolling;
 }
 
 /// Single-writer snapshots shared across a fast buffer and a message topic.
@@ -58,6 +65,8 @@ final class LayerSession {
     this.receive,
     this.onReconnect,
     this.valid,
+    this.frames,
+    this.continuous,
     this.maxAge = const Duration(seconds: 10),
     int? epoch,
   }) : _epoch =
@@ -66,7 +75,7 @@ final class LayerSession {
                ? clock.nowUs
                : DateTime.now().microsecondsSinceEpoch) {
     if (fields < 1 ||
-        fields > 509 ||
+        fields > 512 - _header ||
         !_integer(_epoch.toDouble()) ||
         maxAge <= Duration.zero) {
       throw ArgumentError('Invalid layer configuration');
@@ -75,6 +84,11 @@ final class LayerSession {
         writer == (receive != null) ||
         writer == (messages != null)) {
       throw ArgumentError('Provide publish + snapshot or messages + receive');
+    }
+    if (writer ? frames != null : continuous != null) {
+      throw ArgumentError(
+        'Only the writer supplies continuous and only the reader supplies frames',
+      );
     }
   }
 
@@ -91,13 +105,46 @@ final class LayerSession {
   final Stream<Float64List>? messages;
   final void Function(Float64List data, bool synchronized)? receive;
   final bool Function(Float64List data)? valid;
+  final LayerFrames? frames;
+
+  /// True for continuous input. A final state or animation command stops
+  /// sampling immediately. Sparse updates keep using normal notifications.
+  final bool Function()? continuous;
+  static const _header = 4;
   final _subscriptions = <StreamSubscription>[];
   LayerPort? _port;
+  FramePump? _pump;
+  bool _visible = true;
+  Float64List? _scratch;
+  int _reads = 0, _accepted = 0, _signals = 0, _bursts = 0, _fallbacks = 0;
+  int? _lastAgeUs;
+  Map<String, Object?> metrics() => {
+    'written': _sequence,
+    'signals': _signals,
+    'reads': _reads,
+    'accepted': _accepted,
+    'bursts': _bursts,
+    'polling': _pump?.active ?? false,
+    'lastAgeUs': _lastAgeUs,
+    'topicWrites': _fallbacks,
+  };
+
+  /// Lifecycle/control messages still work when no frames can be produced.
+  void setVisible(bool visible) {
+    if (_closed || _visible == visible) return;
+    _visible = visible;
+    if (!visible) {
+      _pump?.stop();
+    } else if (!writer && _connected) {
+      _read();
+    }
+  }
+
   bool _closed = false, _started = false, _connected = false;
   int _sequence = 0, _lastEpoch = 0, _lastSequence = 0;
   bool get writer => publish != null;
   bool get buffered => !_closed && (_port?.online() ?? false);
-  int get recordBytes => (fields + 3) * Float64List.bytesPerElement;
+  int get recordBytes => (fields + _header) * Float64List.bytesPerElement;
   static bool _integer(double v) =>
       v > 0 && v <= 9007199254740991 && v == v.truncateToDouble();
 
@@ -120,6 +167,7 @@ final class LayerSession {
         if (up) {
           _restore();
         } else {
+          _pump?.stop();
           onDisconnect();
         }
       }, onError: _error),
@@ -147,9 +195,25 @@ final class LayerSession {
         continue;
       }
       _port = port;
+      final poll = port.setPolling;
+      if (shared && !writer && frames != null && poll != null) {
+        _pump = FramePump(
+          frames: frames!,
+          sample: (_) {
+            final before = _accepted;
+            _read();
+            return _accepted != before;
+          },
+          onActive: (active) {
+            if (active) _bursts++;
+            poll(active);
+          },
+        );
+      }
       _subscriptions.add(
         port.connections.listen((up) {
           if (_closed) return;
+          _pump?.stop();
           if (up || _connected) {
             _restore();
           } else {
@@ -159,7 +223,10 @@ final class LayerSession {
       );
       if (!writer) {
         _subscriptions.add(
-          port.changes!.listen((_) => _read(), onError: _error),
+          port.changes!.listen((_) {
+            _signals++;
+            if (_pump?.active != true) _read();
+          }, onError: _error),
         );
       }
       if (buffered) _restore();
@@ -177,7 +244,8 @@ final class LayerSession {
   }
 
   void _read() {
-    if (!buffered) return;
+    if (!_connected || !buffered) return;
+    _reads++;
     Float64List? packet;
     try {
       packet = _port!.read!();
@@ -189,7 +257,7 @@ final class LayerSession {
   }
 
   void _accept(Float64List packet) {
-    if (_closed || !_connected || packet.length != fields + 3) return;
+    if (_closed || !_connected || packet.length != fields + _header) return;
     final epoch = packet[0], sequence = packet[1], time = packet[2];
     if (!_integer(epoch) ||
         !_integer(sequence) ||
@@ -200,10 +268,20 @@ final class LayerSession {
       return;
     final age = clock.ageUs(time.toInt());
     if (age != null && (age < 0 || age > maxAge.inMicroseconds)) return;
-    final data = Float64List.sublistView(packet, 3);
+    if (packet[3] != 0 && packet[3] != 1) return;
+    final data = Float64List.sublistView(packet, _header);
     if (!data.every((v) => v.isFinite) || valid?.call(data) == false) return;
     _lastEpoch = epoch.toInt();
     _lastSequence = sequence.toInt();
+    _accepted++;
+    _lastAgeUs = age;
+    if (_pump != null) {
+      if (_visible && buffered && packet[3] == 1) {
+        _pump!.wake();
+      } else {
+        _pump!.stop();
+      }
+    }
     receive!(data, age != null);
   }
 
@@ -214,19 +292,25 @@ final class LayerSession {
     final data = snapshot!();
     if (data.length != fields)
       throw ArgumentError('Unexpected snapshot length');
-    final packet = Float64List(fields + 3)
-      ..[0] = _epoch.toDouble()
-      ..[1] = (++_sequence).toDouble()
-      ..[2] = clock.shared ? clock.nowUs.toDouble() : 0
-      ..setAll(3, data);
-    if (buffered) {
+    final reuse = buffered;
+    final packet =
+        (reuse
+              ? (_scratch ??= Float64List(fields + _header))
+              : Float64List(fields + _header))
+          ..[0] = _epoch.toDouble()
+          ..[1] = (++_sequence).toDouble()
+          ..[2] = clock.shared ? clock.nowUs.toDouble() : 0
+          ..[3] = continuous?.call() == true ? 1 : 0
+          ..setAll(_header, data);
+    if (reuse) {
       try {
         if (_port!.write!(packet)) return;
       } catch (error) {
         _error(error);
       }
     }
-    unawaited(_publish(packet));
+    _fallbacks++;
+    unawaited(_publish(reuse ? Float64List.fromList(packet) : packet));
   }
 
   Future<void> _publish(Float64List packet) async {
@@ -240,6 +324,7 @@ final class LayerSession {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    _pump?.stop();
     try {
       await Future.wait(_subscriptions.map((s) => s.cancel()));
     } finally {

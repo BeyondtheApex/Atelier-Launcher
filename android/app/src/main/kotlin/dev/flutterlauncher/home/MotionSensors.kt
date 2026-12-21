@@ -24,7 +24,8 @@ internal class MotionSensors(context: Context, private val messenger: BinaryMess
         return when (call.method) {
             "sensors.list" -> list()
             "sensors.subscribe" -> subscribe(requireNotNull(call.argument("type")),
-                requireNotNull(call.argument<Number>("hz")).toDouble(), null)
+                requireNotNull(call.argument<Number>("hz")).toDouble(), null,
+                adaptive = call.argument<Boolean>("adaptive") == true)
             "sensors.events" -> read(id(), call.argument<Number>("after")?.toLong() ?: 0,
                 call.argument<Number>("limit")?.toLong() ?: 64)
             "sensors.configure" -> update(id(), call.argument<Number>("hz")?.toDouble(), call.argument("paused"))
@@ -109,18 +110,19 @@ internal class MotionSensors(context: Context, private val messenger: BinaryMess
     }
 
     fun subscribe(type: String, hz: Double, legacy: EventChannel.EventSink?,
-                  existing: SensorSubscription? = null): Map<String, Any> {
+                  existing: SensorSubscription? = null, adaptive: Boolean = false): Map<String, Any> {
         val normalHandles = owners.size - (if (legacyHandle == null) 0 else 1)
         if (legacy == null && normalHandles >= 32) throw HostError("resource_limit", "此引擎最多同时打开 32 个传感器订阅")
         val sensor = resolve(type)
         val period = period(sensor, hz)
-        val feed = feeds.getOrPut(sensor.type) { Feed(sensor) }
         val id = existing?.handle ?: UUID.randomUUID().toString()
-        val sub = existing ?: SensorSubscription(id, period, messenger, legacy)
+        val sub = existing ?: SensorSubscription(id, period, messenger, legacy,
+            if (adaptive) motionGate(sensor.type) else null)
+        val feed = feeds.getOrPut(sensor.type) { Feed(sensor) }
         sub.changePeriod(period)
         owners[id] = feed
         feed.clients[id] = sub
-        if (!feed.configure()) {
+        if (!feed.configure(force = sub.gate != null && feed.adaptive)) {
             detach(id)
             if (existing == null) sub.close()
             throw HostError("sensor_unavailable", "系统未能注册 $type")
@@ -192,6 +194,7 @@ internal class MotionSensors(context: Context, private val messenger: BinaryMess
 
         var version = 0L
         var requested = 0
+        var adaptive = false
         var owners = 0
         var reason = "paused"
         fun notifyState() {
@@ -212,8 +215,13 @@ internal class MotionSensors(context: Context, private val messenger: BinaryMess
             notifyState()
         }
         fun configure(force: Boolean = false): Boolean {
-            val desired = if (resumed) clients.values.filterNot { it.paused }.minOfOrNull { it.periodUs } ?: 0 else 0
-            if (desired != requested || force) {
+            val active = if (resumed) clients.values.filterNot { it.paused } else emptyList()
+            val desired = active.minOfOrNull { it.periodUs } ?: 0
+            // The shared Binder feed must preserve every continuous reader's cadence.
+            val canThrottle = desired > 0 && active.all { it.gate != null }
+            if (desired != requested || adaptive != canThrottle || force) {
+                adaptive = canThrottle
+                active.forEach { it.gate?.reset() }
                 requested = desired
                 version = ++generation
                 lastValues = null
@@ -226,7 +234,7 @@ internal class MotionSensors(context: Context, private val messenger: BinaryMess
                     if (!bound) return false
                 }
                 if (desired > 0 && hardwarePeriod == 0) reason = "connecting"
-                try { hub?.configure(listener, sensor.type, version, desired) }
+                try { hub?.configure(listener, sensor.type, version, desired, adaptive) }
                 catch (_: RemoteException) { disconnected() }
             }
             notifyState()
@@ -239,7 +247,12 @@ internal class MotionSensors(context: Context, private val messenger: BinaryMess
                 lastTimestamp = timestamp
                 lastAccuracy = accuracy
             }
-            clients.values.forEach { if (!it.paused) it.sample(timestamp, accuracy, values, onChange) }
+            clients.values.forEach { sub ->
+                if (sub.paused) return@forEach
+                // Mixed handles in this engine still suppress idle EventChannel messages.
+                if (!adaptive && sub.gate?.accept(timestamp, values) == false) return@forEach
+                sub.sample(timestamp, accuracy, values, onChange)
+            }
         }
     }
 
@@ -250,7 +263,7 @@ internal class MotionSensors(context: Context, private val messenger: BinaryMess
         if (hz != null) sub.changePeriod(period(sensor, hz))
         val wake = sub.paused && paused == false
         if (paused != null) sub.paused = paused
-        if (!feed.configure()) throw HostError("sensor_unavailable", sensor.stringType)
+        if (!feed.configure(force = wake && feed.adaptive)) throw HostError("sensor_unavailable", sensor.stringType)
         if (wake) feed.lastValues?.let { sub.sample(feed.lastTimestamp, feed.lastAccuracy, it, true) }
         return sub.description(sensor.stringType, feed.onChange)
     }
@@ -259,10 +272,17 @@ internal class MotionSensors(context: Context, private val messenger: BinaryMess
         val feed = owners.getValue(id)
         return sub.description(feed.sensor.stringType, feed.onChange) + mapOf(
             "received" to feed.received, "source" to feed.sensor.name, "hardwarePeriodUs" to feed.hardwarePeriod,
-            "owners" to feed.owners, "reason" to feed.reason, "observedHz" to sub.observedHz())
+            "owners" to feed.owners,
+            "reason" to (if (sub.gate?.idle == true && feed.reason == "ok") "idle" else feed.reason),
+            "observedHz" to sub.observedHz())
     }
 
     companion object {
+        fun motionGate(type: Int) = when (type) {
+            Sensor.TYPE_GRAVITY -> MotionGate(.015f)
+            Sensor.TYPE_ACCELEROMETER -> MotionGate(.04f)
+            else -> throw HostError("invalid_argument", "自适应采样仅支持重力和加速度计")
+        }
         fun supported(sensor: Sensor) = sensor.type in allowed && sensor.reportingMode in
             setOf(Sensor.REPORTING_MODE_CONTINUOUS, Sensor.REPORTING_MODE_ON_CHANGE)
         val allowed = setOf(Sensor.TYPE_ACCELEROMETER, Sensor.TYPE_GYROSCOPE, Sensor.TYPE_GRAVITY,

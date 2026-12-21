@@ -3,6 +3,7 @@ library;
 
 export 'src/desktop_session.dart';
 export 'src/display_preferences.dart';
+export 'src/frame_pump.dart';
 export 'src/layer_session.dart';
 export 'src/sensor_lease.dart';
 export 'src/profile_catalog.dart';
