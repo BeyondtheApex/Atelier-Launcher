@@ -1,0 +1,91 @@
+{
+  "@@locale": "en",
+  "add": "Add widget",
+  "manage": "Manage widgets",
+  "search": "Search widgets or apps",
+  "empty": "No matching widgets",
+  "all": "All",
+  "local": "Desktop",
+  "system": "System",
+  "align": "Align and resize",
+  "container": "Canvas",
+  "left": "Left",
+  "center": "Center",
+  "right": "Right",
+  "top": "Top",
+  "middle": "Middle",
+  "bottom": "Bottom",
+  "width": "Width",
+  "height": "Height",
+  "size": "Both",
+  "locked": "Aspect ratio locked",
+  "cancel": "Cancel",
+  "save": "Save",
+  "pageLabel": "Page {page}",
+  "@pageLabel": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "movePage": "Move to page {page}",
+  "@movePage": {
+    "placeholders": {
+      "page": {
+        "type": "int"
+      }
+    }
+  },
+  "newPage": "Move to new page",
+  "snap": "Snap to guides",
+  "optical": "Visual alignment",
+  "detect": "Detect visible edges",
+  "noEdges": "Could not detect edges. Using the full widget.",
+  "configure": "Configure",
+  "bind": "Bind again",
+  "backward": "Send backward",
+  "forward": "Bring forward",
+  "remove": "Remove widget",
+  "confirm": "Remove {name} now? This cannot be undone.",
+  "@confirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "fixed": "Fixed ratio",
+  "flexible": "Resizable",
+  "tools": "Widget options",
+  "hint": "Drag to move · Pull corners to resize",
+  "added": "Already added",
+  "select": "Select a widget to edit",
+  "above": "Insert above",
+  "below": "Insert below",
+  "edit": "Edit",
+  "group": "Container",
+  "groupDesc": "Independent pages · Nest widgets",
+  "grow": "Expand and move items below",
+  "crop": "Clip overflow",
+  "fit": "Scale to fit",
+  "lift": "Move to parent container",
+  "addInside": "Add inside",
+  "root": "Canvas",
+  "notEmpty": "Move the contents out before removing this container.",
+  "rules": "Editing guide",
+  "gripTitle": "Move and resize",
+  "gripHelp": "Drag the inner box to snap the center to guides. Pull a corner to resize against the grid. Turn off snapping in widget options for free movement.",
+  "spaceTitle": "Edges and equal spacing",
+  "spaceHelp": "Drag outside the inner box to line up nearby edges or touch the next widget. Matching marks show the original gap and the new equal gap, horizontally or vertically.",
+  "treeTitle": "Select overlapping items",
+  "treeHelp": "Tap the toolbar title to open the tree. Expand a container and choose any page or widget. Tap the container name to edit its frame.",
+  "nestTitle": "Containers and layers",
+  "nestHelp": "Add a container with +. Select it and tap + again to add inside. Hold a widget over a container until the shade fills to move it in. Bring a topmost item forward again to move it out one level.",
+  "overflowTitle": "When content expands",
+  "overflowHelp": "Choose expand, clip or scale in the container options. Expansion pushes the items below it down. Editing uses the collapsed layout.",
+  "pageTitle": "Local pages",
+  "pageHelp": "Hold at a shaded edge to move between pages. At the last page, leave another item behind to create a page. Inner containers take priority unless the desktop overrides gestures.",
+  "saveTitle": "Save and cancel",
+  "saveHelp": "The check saves all edits. The cross discards layout changes and new widgets. Confirmed removals and external configuration are immediate."
+}

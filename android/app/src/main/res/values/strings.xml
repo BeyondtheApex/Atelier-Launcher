@@ -421,4 +421,5 @@
     <string name="project_mode">"%1$s · %2$s"</string>
     <string name="project_output">"Source\n%1$s\n\nBuild log\n%2$s"</string>
     <string name="missing_images">"Missing originals: %1$d. Select the photos again."</string>
+    <string name="desktop_widget_unavailable">%1$s\nWidget unavailable on this launcher</string>
 </resources>

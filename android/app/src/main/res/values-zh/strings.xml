@@ -421,4 +421,5 @@
     <string name="project_mode">"%1$s · %2$s"</string>
     <string name="project_output">"源码\n%1$s\n\n构建日志\n%2$s"</string>
     <string name="missing_images">"有 %1$d 张原图缺失，请重新选择照片。"</string>
+    <string name="desktop_widget_unavailable">%1$s\n此小组件暂时无法在当前桌面显示</string>
 </resources>

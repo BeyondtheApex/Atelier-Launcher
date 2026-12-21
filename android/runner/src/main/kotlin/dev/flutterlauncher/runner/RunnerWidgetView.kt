@@ -23,7 +23,8 @@ internal class RunnerWidgetView(private val peer: IPreviewQueries) : PlatformVie
     override fun create(context: Context, viewId: Int, args: Any?): PlatformView =
         WidgetFrame(context, args as? String ?: throw IllegalArgumentException("Invalid widget handle"))
 
-    private inner class WidgetFrame(context: Context, private val handle: String) : FrameLayout(context), PlatformView {
+    private inner class WidgetFrame(context: Context, private val handle: String) : FrameLayout(context), PlatformView, dev.flutterlauncher.contract.WidgetFrameSource {
+        override var onWidgetFrame: (() -> Unit)? = null
         private val image = ImageView(context).apply { scaleType = ImageView.ScaleType.MATRIX }
         private val error = TextView(context)
         private var reader: ImageReader? = null
@@ -61,6 +62,7 @@ internal class RunnerWidgetView(private val peer: IPreviewQueries) : PlatformVie
                         }
                         image.setImageBitmap(pixels)
                         image.invalidate()
+                        onWidgetFrame?.invoke()
                     }
                 }, Handler(Looper.getMainLooper()))
                 val result = peer.mountWidget(IRunner.PROTOCOL_VERSION, handle, w, h, target.surface)

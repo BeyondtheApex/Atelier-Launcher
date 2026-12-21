@@ -1,5 +1,7 @@
 package dev.flutterlauncher.runner
 
+import dev.flutterlauncher.contract.WidgetTouchFactory
+
 import android.app.Activity
 import android.view.MotionEvent
 import androidx.activity.addCallback
@@ -140,7 +142,9 @@ abstract class RunnerPreviewWindow : FragmentActivity(), ExclusiveAppComponent<A
 
                 val peer = IPreviewQueries.Stub.asInterface(binder)
                 previewQueries = peer
-                runtime.platformViewsController.registry.registerViewFactory("dev.flutterlauncher/widget", RunnerWidgetView(peer))
+                runtime.platformViewsController.registry.registerViewFactory(
+                    "dev.flutterlauncher/widget", WidgetTouchFactory(RunnerWidgetView(peer), runtime.renderer, messenger)
+                )
                 val sensorBridge = RunnerSensors(messenger, peer, hostUid)
                 sensors = sensorBridge
                 val display = runtime.plugins.get(com.ajinasokan.flutterdisplaymode.DisplayModePlugin::class.java)

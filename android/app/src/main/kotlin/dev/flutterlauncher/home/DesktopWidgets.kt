@@ -3,6 +3,7 @@ package dev.flutterlauncher.home
 import android.app.Activity
 import android.app.Dialog
 import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
@@ -23,6 +24,7 @@ import io.flutter.plugin.common.StandardMessageCodec
 import io.flutter.plugin.platform.PlatformView
 import io.flutter.plugin.platform.PlatformViewFactory
 import java.text.Collator
+import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
 /** Each engine uses a distinct system widget host, and resolves handles against its own profile. */
@@ -33,6 +35,8 @@ internal class DesktopWidgets(private val activity: Activity, store: ProfileStor
         const val VIEW = "dev.flutterlauncher/widget"
         private const val BIND = 7520
         private const val CONFIGURE = 7521
+        // RemoteViews can decode several bitmaps per update. Keep that work off the UI thread.
+        private val widgetWorker = Executors.newSingleThreadExecutor { Thread(it, "widget-inflate") }
     }
 
     @JvmField val changes = StorageEvents.Subscription()
@@ -43,7 +47,9 @@ internal class DesktopWidgets(private val activity: Activity, store: ProfileStor
     private val launcher = requireNotNull(activity.getSystemService(LauncherApps::class.java))
     private var host: Host? = null
     private var resumed = false
-    private var listening = false
+    private val listening = WidgetListening { active ->
+        if (active) host?.startListening() else host?.stopListening()
+    }
     private var closed = false
     private val mounted = mutableSetOf<String>()
     private var pending: WidgetRequest? = null
@@ -52,6 +58,33 @@ internal class DesktopWidgets(private val activity: Activity, store: ProfileStor
 
     private inner class Host : AppWidgetHost(activity, hostId) {
         fun forgetViews() = clearViews()
+        override fun onCreateView(context: Context, widgetId: Int, info: AppWidgetProviderInfo): AppWidgetHostView =
+            // Some vendor-provided layouts construct a Handler in the view
+            // constructor. Keep those views on the main looper.
+            object : AppWidgetHostView(context), dev.flutterlauncher.contract.WidgetFrameSource,
+                dev.flutterlauncher.contract.WidgetActivity {
+                override fun setWidgetActive(active: Boolean) = listening.setActive(widgetId, active)
+
+                override var onWidgetFrame: (() -> Unit)? = null
+                override fun dispatchDraw(canvas: android.graphics.Canvas) {
+                    super.dispatchDraw(canvas)
+                    onWidgetFrame?.invoke()
+                }
+
+                init {
+                    if (info.provider.packageName != "com.android.notes") setExecutor(widgetWorker)
+                }
+
+                override fun getErrorView(): View = TextView(context).apply {
+                    val label = info.loadLabel(context.packageManager)
+                    text = context.getString(R.string.desktop_widget_unavailable, label)
+                    gravity = android.view.Gravity.CENTER
+                    setTextColor(0xff45606a.toInt())
+                    setBackgroundColor(0xfff1f5f4.toInt())
+                    setPadding(12, 8, 12, 8)
+                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 14f)
+                }
+            }
         override fun onProvidersChanged() = changes.changed(null)
         override fun onAppWidgetRemoved(id: Int) = changes.changed(null)
     }
@@ -97,6 +130,10 @@ internal class DesktopWidgets(private val activity: Activity, store: ProfileStor
         val horizontal = info.resizeMode and AppWidgetProviderInfo.RESIZE_HORIZONTAL != 0
         val minimum = if (horizontal && info.minResizeWidth > 0) minOf(info.minWidth, info.minResizeWidth) else info.minWidth
         return linkedMapOf("label" to info.loadLabel(activity.packageManager).toString(), "minWidth" to dp(info.minWidth),
+            "resizeHorizontal" to horizontal,
+            "targetCellWidth" to if (Build.VERSION.SDK_INT >= 31) info.targetCellWidth else 0,
+            "targetCellHeight" to if (Build.VERSION.SDK_INT >= 31) info.targetCellHeight else 0,
+            "maxResizeWidth" to if (Build.VERSION.SDK_INT >= 31 && info.maxResizeWidth > 0) dp(info.maxResizeWidth) else 0,
             "minimumDisplayWidth" to dp(minimum), "minHeight" to dp(info.minHeight),
             "resizeVertical" to (info.resizeMode and AppWidgetProviderInfo.RESIZE_VERTICAL != 0), "minResizeHeight" to dp(info.minResizeHeight),
             "maxResizeHeight" to if (Build.VERSION.SDK_INT >= 31 && info.maxResizeHeight > 0) dp(info.maxResizeHeight) else 0,
@@ -254,7 +291,9 @@ internal class DesktopWidgets(private val activity: Activity, store: ProfileStor
             fail("unavailable", "系统未绑定所选提供方")
             return
         }
-        val optional = Build.VERSION.SDK_INT >= 31 && info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL != 0
+        val optional = Build.VERSION.SDK_INT >= 31 &&
+            info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL != 0 &&
+            info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_RECONFIGURABLE != 0
         // A pin publisher configures its widget via the success callback.
         if (action.pin != null || info.configure == null || optional) complete() else launchConfiguration(item)
     }
@@ -340,10 +379,10 @@ internal class DesktopWidgets(private val activity: Activity, store: ProfileStor
                 else view.updateAppWidgetSize(Bundle(), width, height, width, height)
             }
             mounted.add(key)
-            updateListening()
+            listening.setActive(item.widgetId, true)
             return platform(view) {
                 mounted.remove(key)
-                updateListening()
+                listening.setActive(item.widgetId, false)
                 if (mounted.isEmpty()) host?.forgetViews()
             }
         } catch (error: RuntimeException) {
@@ -358,14 +397,7 @@ internal class DesktopWidgets(private val activity: Activity, store: ProfileStor
 
     fun resumed(value: Boolean) {
         resumed = value
-        updateListening()
-    }
-
-    private fun updateListening() {
-        val needed = !closed && resumed && mounted.isNotEmpty()
-        if (needed == listening) return
-        if (needed) host?.startListening() else host?.stopListening()
-        listening = needed
+        listening.setForeground(value && !closed)
     }
 
     fun saveRequest() = pending?.save(profile)
@@ -377,7 +409,7 @@ internal class DesktopWidgets(private val activity: Activity, store: ProfileStor
     fun close() {
         closed = true
         pinDialog?.dismiss()
-        updateListening()
+        listening.setForeground(false)
         if (activity.isChangingConfigurations) pending = null
         val action = pending
         if (action != null) {

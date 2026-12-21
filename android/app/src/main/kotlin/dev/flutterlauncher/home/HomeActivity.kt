@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import dev.flutterlauncher.contract.RuntimeLifecycle
 
 import dev.flutterlauncher.contract.EngineMetrics
+import dev.flutterlauncher.contract.WidgetTouchFactory
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -271,7 +272,9 @@ class HomeActivity : FlutterFragmentActivity(), FlutterUiDisplayListener {
         shortcutPin = ShortcutPinConfirmation(this, store, profile, pinnedShortcuts!!, worker)
         val widgets = DesktopWidgets(this, store, profile, 301, ::allows)
         this.widgets = widgets
-        engine.platformViewsController.registry.registerViewFactory(DesktopWidgets.VIEW, widgets)
+        engine.platformViewsController.registry.registerViewFactory(
+            DesktopWidgets.VIEW, WidgetTouchFactory(widgets, engine.renderer, engine.dartExecutor.binaryMessenger)
+        )
         syncWallpaper()
         val apps = AppCatalog(applicationContext, AppNames(this, store.values(), profile), IconSets(store, profile))
         this.apps = apps

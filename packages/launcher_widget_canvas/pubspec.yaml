@@ -1,0 +1,21 @@
+name: launcher_widget_canvas
+description: Free placement, preview and editing of Android widgets in Flutter launchers.
+version: 0.1.0
+publish_to: none
+environment:
+  sdk: ^3.14.0
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: ^0.20.3
+  launcher_sdk:
+    path: ../launcher_sdk
+  material_ui: ^1.1.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  generate: true
+  uses-material-design: true

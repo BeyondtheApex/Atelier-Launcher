@@ -180,5 +180,5 @@ await LauncherIconSets.setFallback('apk:com.example.icons', 'set:日间');
 
 ## Folio 工程入口
 
-- `lib/main.dart` 启动桌面和壁纸。应用目录、图标缓存和系统小组件分别由 `app_directory.dart`、`catalog.dart` 和 `system_widget_section.dart` 提供。
+- `lib/main.dart` 启动桌面和壁纸。应用目录和图标缓存由 `app_directory.dart` 和 `catalog.dart` 提供。Today 使用 [小组件画布](packages/launcher_widget_canvas/README.md) 选择、预览和混排 Flutter 卡片与 Android 小组件。
 - `lib/folio/home.dart` 管理桌面生命周期与配置。`pages.dart`、`edition.dart`、`today.dart` 分别负责主屏与目录搜索、设置、小组件页。`motion.dart` 和 `river.dart` 处理联动与壁纸。
