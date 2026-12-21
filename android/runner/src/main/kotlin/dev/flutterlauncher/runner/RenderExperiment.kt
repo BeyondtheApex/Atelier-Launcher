@@ -52,12 +52,7 @@ internal class RenderExperiment(private val context: Context, private val id: St
         val bootstrap = scratch.resolve("experiment_main.dart")
         val entryUri = Uri.fromFile(main.toFile()).toString().replace("$", "%24").replace("'", "%27")
         val project = scratch.resolve("project")
-        val bridge = if (Files.isRegularFile(root.resolve("packages/launcher_sdk/lib/src/launcher_automation.dart"))) {
-            "package:launcher_sdk/src/launcher_automation.dart"
-        } else {
-            context.assets.open("launcher_automation.dart").use { Files.copy(it, scratch.resolve("launcher_automation.dart")) }
-            "launcher_automation.dart"
-        }
+        val bridge = automationBridge(context, scratch, root)
         Files.write(bootstrap, """
             import '$bridge';
             import 'package:flutter/widgets.dart';

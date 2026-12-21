@@ -45,28 +45,52 @@ class LauncherAutomation {
   }
 
   Duration? _origin;
+  Duration _elapsed = Duration.zero;
+  String? _recording;
   static int? _layerTimeNs;
   static int? get layerTimeNs => _layerTimeNs;
   ui.FrameCallback? _begin;
   ui.VoidCallback? _draw;
   Timer? _watchdog;
+  Offset? _finger;
+  int _pointer = 0;
   void _resume() {
     if (_origin == null) return;
     final binding = WidgetsBinding.instance;
-    _origin = null;
-    _layerTimeNs = null;
-    _watchdog?.cancel();
-    final dispatcher = binding.platformDispatcher;
-    dispatcher.onBeginFrame = _begin;
-    dispatcher.onDrawFrame = _draw;
-    binding.resetEpoch();
-    dispatcher.scheduleFrame();
+    try {
+      if (_finger != null) {
+        binding.handlePointerEvent(
+          PointerCancelEvent(
+            viewId: binding.renderViews.single.flutterView.viewId,
+            pointer: _pointer,
+            position: _finger!,
+            timeStamp: _origin! + _elapsed,
+          ),
+        );
+      }
+    } finally {
+      _finger = null;
+      _origin = null;
+      _recording = null;
+      _layerTimeNs = null;
+      _watchdog?.cancel();
+      final dispatcher = binding.platformDispatcher;
+      dispatcher.onBeginFrame = _begin;
+      dispatcher.onDrawFrame = _draw;
+      binding.resetEpoch();
+      dispatcher.scheduleFrame();
+    }
   }
 
-  Future<void> _step(int frame, int timeUs, int? clockNs) async {
+  Future<void> _step(Json args) async {
     final binding = WidgetsBinding.instance;
     final dispatcher = binding.platformDispatcher;
+    final recording = args['recording'] as String?;
+    if (_origin != null && recording != _recording) {
+      throw StateError('Renderer already recording');
+    }
     if (_origin == null) {
+      _recording = recording;
       _origin = binding.currentSystemFrameTimeStamp;
       _begin = dispatcher.onBeginFrame;
       _draw = dispatcher.onDrawFrame;
@@ -75,27 +99,32 @@ class LauncherAutomation {
     }
     _watchdog?.cancel();
     _watchdog = Timer(const Duration(seconds: 12), _resume);
-    _layerTimeNs = clockNs;
-    await LauncherRenderClock.callback?.call(
-      frame,
-      Duration(microseconds: timeUs),
-    );
-    binding.handleBeginFrame(_origin! + Duration(microseconds: timeUs));
+    _elapsed = Duration(microseconds: args['timeUs'] as int);
+    _layerTimeNs = args['clockNs'] as int?;
+    await LauncherRenderClock.callback?.call(args['frame'] as int, _elapsed);
+    await _pump();
+  }
+
+  Future<void> _pump() async {
+    final binding = WidgetsBinding.instance;
+    binding.handleBeginFrame(_origin! + _elapsed);
     await Future<void>.microtask(() {});
     binding.handleDrawFrame();
   }
 
   Future<Uint8List> render(Json args) async {
     if (args['resume'] == true) {
-      _resume();
+      if (args['recording'] == _recording) _resume();
       return Uint8List.fromList([1]);
     }
     if (args['timeUs'] != null) {
-      await _step(
-        args['frame'] as int,
-        args['timeUs'] as int,
-        args['clockNs'] as int?,
-      );
+      await _step(args);
+      if (args['prepare'] == true) return Uint8List.fromList([1]);
+    } else if (args['recording'] != null) {
+      if (args['recording'] != _recording) {
+        throw StateError('Recording clock expired');
+      }
+      if (args['redraw'] == true) await _pump();
     }
     final view = WidgetsBinding.instance.renderViews.single;
     final scale = (args['scale'] as num? ?? 1).toDouble();
@@ -206,6 +235,12 @@ class LauncherAutomation {
   };
 
   Future<bool> _frame() async {
+    // Vsync is suspended. Flush semantics, focus and tap effects at the
+    // current video timestamp, without consuming another output frame.
+    if (_origin != null) {
+      await _pump();
+      return true;
+    }
     try {
       await WidgetsBinding.instance.endOfFrame.timeout(
         const Duration(milliseconds: 900),
@@ -216,8 +251,65 @@ class LauncherAutomation {
     }
   }
 
+  Json _touch(Json args) {
+    if (_recording == null) return {'error': 'recording_required'};
+    final binding = WidgetsBinding.instance;
+    final view = binding.renderViews.single.flutterView;
+    final size = view.physicalSize / view.devicePixelRatio;
+    final point = Offset(
+      (args['x'] as num) * size.width,
+      (args['y'] as num) * size.height,
+    );
+    final time = _origin! + _elapsed;
+    final previous = _finger;
+    final phase = args['phase'];
+    if (phase == 'down') {
+      if (previous != null) return {'error': 'pointer_busy'};
+      // Negative IDs keep synthetic contacts distinct from engine pointers.
+      _pointer--;
+      _finger = point;
+      binding.handlePointerEvent(
+        PointerDownEvent(
+          viewId: view.viewId,
+          pointer: _pointer,
+          timeStamp: time,
+          position: point,
+        ),
+      );
+    } else {
+      if (previous == null) return {'error': 'pointer_missing'};
+      _finger = point;
+      // Keep the final move and release together. VelocityTracker also checks
+      // wall time since its last sample, which can exceed 40 ms during encoding.
+      binding.handlePointerEvent(
+        PointerMoveEvent(
+          viewId: view.viewId,
+          pointer: _pointer,
+          timeStamp: time,
+          position: point,
+          delta: point - previous,
+        ),
+      );
+      if (phase == 'up') {
+        binding.handlePointerEvent(
+          PointerUpEvent(
+            viewId: view.viewId,
+            pointer: _pointer,
+            timeStamp: time,
+            position: point,
+          ),
+        );
+        _finger = null;
+      }
+    }
+    return {'dispatched': phase};
+  }
+
   Future<Json> execute(Json args, bool Function() cancelled) async {
     final action = args['action'] ?? 'inspect';
+    if (action == '_touch') {
+      return cancelled() ? {'error': 'cancelled'} : _touch(args);
+    }
     final binding = WidgetsBinding.instance;
     if (action == 'back') {
       if (cancelled()) return {'error': 'cancelled'};

@@ -46,6 +46,7 @@ internal object AutomationTools {
                 "name" to type("string"), "gallery" to type("boolean"), "job" to type("string"), "element" to type("object"), "scale" to type("number"),
                 "frames" to type("integer"), "fps" to type("integer"), "bitrate" to type("integer"), "background" to type("integer"),
                 "codec" to mapOf("type" to "string", "enum" to listOf("hevc","av1","h264")),
+                "clock" to mapOf("type" to "string", "enum" to listOf("fixed","realtime")),
                 "events" to mapOf("type" to "array","items" to type("object")))
             CONTROL -> fields + ("session" to type("string"))
             SCRIPT -> mapOf("session" to type("string"), "source" to type("string")) +
@@ -59,10 +60,10 @@ internal object AutomationTools {
             else -> if (allowFile) listOf("session") else listOf("session", "source")
         }
         val description = when (name) {
-            MEDIA -> "Save a transparent PNG or record MP4 from a ui.targets session. Full frame layer defaults to auto (visible launcher + paired wallpaper, or launcher alone). Override layer=launcher, wallpaper or composite. Optional element selector {key,type,id,index} isolates a widget. op=record requires frames, fps defaults to 30, codec defaults hevc. Optional events=[{frame:0,control:{action:tap,label:Save}}]. Poll op=status with job. Saves to project renders/. gallery=true adds a gallery copy."
+            MEDIA -> "Save a transparent PNG or record MP4 from a ui.targets session. Full frame layer defaults to auto (visible launcher + paired wallpaper, or launcher alone). Override layer=launcher, wallpaper or composite. Optional element selector {key,type,id,index} isolates a widget. op=record requires frames, fps defaults to 30, codec defaults hevc. Optional events=[{frame:0,control:{action:tap,label:Save}}]. With events, clock=fixed steps Flutter and LayerClock by output frames. Otherwise clock=realtime. For a single-finger drag use {frame:5,drag:[[0,0.5,0.7],[12,0.5,0.5]]}, points are [relative frame,x fraction,y fraction] of the target view. Use fixed in preview. Poll op=status with job. Saves to project renders/. gallery=true adds a gallery copy."
             TARGETS -> "List connected Flutter instances for this project. Pick the exact session by mode and target. Rebuild old artifacts if missing."
             CONTROL -> "Inspect, wait for or act on Flutter nodes. Default semantics tree exposes label, identifier, value, role and actions. Filter by exact fields, contains, supports, within ancestor id. Page with start=next. Use index (zero based) only to disambiguate. setText uses text, setSelection uses base/extent. elements tree exposes type, key, showOnScreen and scrollTo offset. Wait up to timeoutMs (max 15000), absent=true for disappearance. Verify state after dispatch."
-            else -> "Run isolated console Dart against exactly one ui.targets session. Supply Dart statements only, no main or imports. Synchronous helpers: app.inspect({label,contains,role,key,type,tree}), app.tap('Save'), app.enterText('Query','text'), app.wait('Done'), app.call({'action':'inspect', ...}), app.save(key:'card'), app.record(frames:60, layer:'auto'), app.recording(job) (media requires ui.media), app.invoke(toolId,version,arguments). print results. Poll dart.read(run,cursor); dart.cancel stops. Never retry mutations blindly." +
+            else -> "Run isolated console Dart against exactly one ui.targets session. Supply Dart statements only, no main or imports. Synchronous helpers: app.inspect({label,contains,role,key,type,tree}), app.tap('Save'), app.enterText('Query','text'), app.wait('Done'), app.call({'action':'inspect', ...}), app.save(key:'card'), app.record(frames:60, fps:60, clock:'fixed', events:[app.drag(5, [[0,.5,.7],[12,.5,.5]])]) (drag points: relative frame, x and y view fractions), app.recording(job) (media requires ui.media), app.invoke(toolId,version,arguments). print results. Poll dart.read(run,cursor); dart.cancel stops. Never retry mutations blindly." +
                 if (allowFile) " Instead of source, supply path to a .dart statements file and optional scriptProject (authorized project ID with files.read). Poll dart.read on the UI target project." else ""
         }
         return mapOf("description" to description, "parameters" to schema(properties, required), "modelOutput" to "source")
@@ -88,7 +89,7 @@ internal object AutomationTools {
             "mode" to it.getString("mode"), "target" to it.getString("target")) }
         val session = args.getString("session")
         if (targets.none { it.getString("provider") == session }) throw HostError("preview_unavailable", "Call ui.targets for a live instance")
-        fun dispatch(input: JSONObject): JSONObject {
+        fun dispatch(input: JSONObject, fromTimeline: Boolean = false): JSONObject {
             requireGrant(name)
             requireGrant(CONTROL)
             if (input.has("tool")) {
@@ -100,7 +101,8 @@ internal object AutomationTools {
                 return DartAgentTools.invoke(context, project, id, input.getString("version"), input.getJSONObject("arguments"),
                     UUID.randomUUID().toString()) { !allowed(id) || !allowed(name) || !allowed(CONTROL) }
             }
-            validateControl(HostOperations.value(input) as Map<*, *>)
+            if (!fromTimeline || input.optString("action") != "_touch")
+                validateControl(HostOperations.value(input) as Map<*, *>)
             val result = DartAgentTools.control(context, project, session, input) { !allowed(CONTROL) || !allowed(name) }
             requireGrant(CONTROL)
             return result
@@ -109,18 +111,23 @@ internal object AutomationTools {
             requireGrant(MEDIA)
             if (options.has("events")) requireGrant(CONTROL)
             val reader = CaptureLayers.Reader()
+            val layer = options.optString("layer", "auto")
+            val recording = CaptureLayers.Recording(session, {
+                requireGrant(name)
+                requireGrant(MEDIA)
+                CaptureLayers.resolve(context, project, session, layer, options.has("element"), desktop)
+            }) { id, request -> DartAgentTools.frame(DartAgentTools.renderer(project, id), request) }
             return RenderMedia.invoke(context, project, caller, session, options.getString("op"), options, false, { input ->
-                val result = dispatch(input).getJSONObject("result")
+                val result = dispatch(input, fromTimeline = true).getJSONObject("result")
                 check(!result.has("error")) { result.optString("error") }
             }, live = { request ->
                 requireGrant(name)
                 requireGrant(MEDIA)
-                val plan = CaptureLayers.resolve(context, project, session, options.optString("layer", "auto"),
-                    request.has("element"), desktop)
-                reader.frame(plan, request.getDouble("scale"), options.optString("layer", "auto") == "auto") { id ->
-                    DartAgentTools.frame(DartAgentTools.renderer(project, id), request)
+                val plan = recording.plan ?: recording.resolve()
+                reader.frame(plan, request.getDouble("scale"), layer == "auto") { id ->
+                    recording.open(id, request)
                 } to reader.layer
-            }) { error("Live capture uses the selected layers") }
+            }, recording = recording) { error("Live capture uses the selected layers") }
         }
         if (name == MEDIA) return media(args)
         if (name == CONTROL) {

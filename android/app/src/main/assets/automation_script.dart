@@ -73,11 +73,16 @@ class Automation {
     'gallery': gallery,
   });
 
+  /// Each point is [relative frame, x fraction, y fraction] of the full view.
+  Map<String, dynamic> drag(int frame, List<List<num>> points) =>
+      {'frame': frame, 'drag': points};
+
   Map<String, dynamic> record({
     String layer = 'auto',
     Map<String, dynamic>? element,
     required int frames,
     int fps = 30,
+    String? clock,
     String codec = 'hevc',
     String? key,
     String? name,
@@ -90,6 +95,7 @@ class Automation {
     if (element != null) 'element': element,
     'frames': frames,
     'fps': fps,
+    if (clock != null) 'clock': clock,
     'codec': codec,
     'scale': scale,
     'gallery': gallery,

@@ -49,8 +49,8 @@ print(result['count']);
 
 两种接口都先把文件写进所操作项目的工作目录。PNG 放在 `renders/images/`，MP4 放在 `renders/videos/`。返回值 `file` 是项目相对路径。文件名由可选的 `name` 和随机后缀组成。录制过程中如果工作区被替换，保存会失败。内置只读桌面和无项目脚本使用应用文件目录下各自的子目录，返回绝对路径。只有显式传入 `gallery: true` 才会另存副本，Android 10 及以上写入相册的 LauncherStudio 目录。副本失败时检查 `galleryError`，项目文件仍保留。
 
-- `ui.media` 使用 `ui.targets` 返回的 `session`。手机管理聊天能选择正式桌面和预览，Launcher Link 仅能选择预览。内置桌面的源码只读，已授权的自动化脚本可以操作和采集正在运行的实例。录制时可以用 `events` 在指定帧采集前触发控件动作，需要额外授权 `ui.control`。实时界面按真实时间运行，采集速度受设备影响。
-- `dart.media` 使用 `dart.start` 在 render 模式返回的 `run`。等待状态为 running。固定步长只在独立渲染进程生效。项目 SDK 调用方可使用 `LauncherDartRun.save`、`record` 和 `recording`，需声明对应的宿主操作。
+- `ui.media` 使用 `ui.targets` 返回的 `session`。手机管理聊天能选择正式桌面和预览，Launcher Link 仅能选择预览。内置桌面的源码只读，已授权的自动化脚本可以操作和采集正在运行的实例。录制时可以用 `events` 在指定帧采集前触发控件动作，需要额外授权 `ui.control`。有事件时默认使用 `clock: 'fixed'`，无事件时默认使用 `clock: 'realtime'`。
+- `dart.media` 使用 `dart.start` 在 render 模式返回的 `run`。等待状态为 running。自定义步长 `stepUs` 只在独立渲染进程生效。项目 SDK 调用方可使用 `LauncherDartRun.save`、`record` 和 `recording`，需声明对应的宿主操作。
 - `op: "save"` 同步保存整幅 Flutter 画面。可选 `element: {"key":"card"}` 只渲染指定组件，支持组件树的 key、type、id 与从 0 开始的 index。选中组件需已布局并对应 RenderBox。复杂组件建议使用带 ValueKey 的 RepaintBoundary。PNG 保留原有透明度。系统遮罩、原生视图等独立图层不在 Flutter 画面内。scale 范围为 0.1 到 4，默认 1，单帧上限 900 万像素。
 - `op: "record"` 返回 job。保持会话运行，用相同 run 或 session 携带 job 和 `op: "status"` 轮询，直到 done、failed 或 cancelled。用 `op: "cancel"` 请求取消。每个实例同时允许一项录制。
 - frames 取 2 到 3600，fps 取 1 到 120，默认 30。bitrate 单位为 bit/s，默认 8000000。codec 默认为 hevc，也支持 h264 和 av1。优先尝试系统硬件编码器，初始化失败后按顺序尝试其他可用编码器，包括系统软件编码器。没有兼容编码器会报告失败。MP4 为无声视频，透明区域用 background 指定的 RGB 整数合成，默认黑色。宽高向下取偶数，录制期间请保持尺寸稳定。
@@ -65,6 +65,18 @@ print(app.record(frames: 90, fps: 30));
 ```
 
 在 `ui.script` 中启用 `ui.media` 后，可直接操作和保存当前实例。也可以把完整的参数对象传给 `app.media`，宿主自动绑定 session。
+
+建议用预览录制脚本。固定模式下，参与录制的 Flutter 引擎和 `LayerClock` 使用同一视频时间。第 i 帧先推进到 floor(i × 1000000 / fps) 微秒，再执行事件和采集。实际录制可能更久，期间界面跟着逐帧刷新。结束、失败或取消会恢复正常刷新。旧版目标需要更新 SDK 并重新构建。手动操作可选实时模式，抓图跟不上时，成片里的过渡会缩短。两种模式下系统时间、Timer、传感器和网络都按真实时间运行。等待动画请间隔视频帧，避免在同一帧用 wait 等待动画结束。
+
+从 Folio 首页上滑，在展开动画中反向拖回的示例使用两次独立的单指手势。每个点依次填写相对帧号、横向比例和纵向比例。坐标以目标 Flutter 视图左上角为原点，范围为 0 到 1，与导出尺寸和裁剪无关。首点为第 0 帧按下，之后按递增帧号线性插值，最后一点移动后抬手。中途可加折返点，两次手势不能重叠。直接调用 `ui.media` 时将每次手势写为 `{"frame":5,"drag":[[0,0.5,0.68],[12,0.5,0.51]]}`。拖动只支持固定模式。
+
+```dart
+final recording = app.record(frames: 90, fps: 60, clock: 'fixed', events: [
+  app.drag(5, [[0, .5, .68], [12, .5, .51]]),
+  app.drag(23, [[0, .5, .50], [12, .5, .71]]),
+]);
+print(recording);
+```
 
 ```dart
 print(app.save(key: 'result', name: 'Before'));

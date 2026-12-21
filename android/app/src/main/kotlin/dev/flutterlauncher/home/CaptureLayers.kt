@@ -116,13 +116,18 @@ internal object CaptureLayers {
         }
     }
 
-    private fun read(fd: ParcelFileDescriptor, previous: Pixels?): Pixels =
+    private fun <T> receive(fd: ParcelFileDescriptor, block: (DataInputStream) -> T): T =
         DataInputStream(ParcelFileDescriptor.AutoCloseInputStream(fd).buffered(65536)).use {
             val poll = StructPollfd().apply {
                 this.fd = fd.fileDescriptor
                 events = OsConstants.POLLIN.toShort()
             }
             if (Os.poll(arrayOf(poll), 10000) == 0) throw HostError("capture_timeout", "Frame timed out")
+            block(it)
+        }
+
+    private fun read(fd: ParcelFileDescriptor, previous: Pixels?): Pixels =
+        receive(fd) {
             val w = it.readInt()
             val h = it.readInt()
             require(w in 1..16384 && h in 1..16384 && w*h <= 9000000)
@@ -130,6 +135,35 @@ internal object CaptureLayers {
             it.readFully(pixels.bytes)
             pixels
         }
+
+    /** Step every participating engine before controls run, even when an opaque
+     * foreground lets Reader skip copying wallpaper pixels. */
+    class Recording(val anchor: String, val resolve: () -> Plan,
+                    val open: (String, JSONObject) -> ParcelFileDescriptor) : AutoCloseable {
+        private val engines = linkedSetOf<String>()
+        private val token = java.util.UUID.randomUUID().toString()
+        var plan: Plan? = null
+            private set
+
+        fun prepare(timing: JSONObject, pixels: JSONObject) {
+            val current = resolve()
+            plan = current
+            val request = timing.put("prepare", true).put("recording", token)
+            for (id in listOfNotNull(anchor, current.front, current.back).distinct()) {
+                engines.add(id)
+                receive(open(id, request)) {
+                    check(it.read() == 1) { "Fixed clock unavailable. Update SDK and rebuild the target." }
+                }
+            }
+            pixels.put("recording", token)
+        }
+
+        override fun close() {
+            val resume = JSONObject().put("resume", true).put("recording", token)
+            for (id in engines) runCatching { receive(open(id, resume)) { it.read() } }
+            engines.clear()
+        }
+    }
 
     class Reader {
         private var primary: Pixels? = null

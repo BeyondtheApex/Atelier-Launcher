@@ -15,6 +15,57 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 internal object RenderMedia {
+    // Compact waypoints keep long gestures within the console request limit.
+    // Expand only once and reject overlaps before sending any input.
+    internal fun timeline(args: JSONObject, count: Int, fixed: Boolean): Map<Int, List<JSONObject>> {
+        val events = args.optJSONArray("events") ?: return emptyMap()
+        val result = mutableMapOf<Int, MutableList<JSONObject>>()
+        val occupied = BooleanArray(count)
+        for (i in 0 until events.length()) {
+            val event = events.getJSONObject(i)
+            val start = event.getInt("frame")
+            require(!fixed && start in 0 until count)
+            if (!event.has("drag")) {
+                val input = event.getJSONObject("control")
+                require(input.optString("action") != "_touch")
+                result.getOrPut(start) { mutableListOf() }.add(input)
+                continue
+            }
+            require(!event.has("control") && args.optString("clock", "fixed") == "fixed")
+            val path = event.getJSONArray("drag")
+            require(path.length() >= 2)
+            var previous = -1
+            var x = 0.0
+            var y = 0.0
+            for (j in 0 until path.length()) {
+                val point = path.getJSONArray(j)
+                val offset = point.getInt(0)
+                val endX = point.getDouble(1)
+                val endY = point.getDouble(2)
+                require(point.length() == 3 && point.getDouble(0) == offset.toDouble() &&
+                    offset > previous && offset < count - start && (j > 0 || offset == 0) &&
+                    endX in 0.0..1.0 && endY in 0.0..1.0)
+                for (n in previous + 1..offset) {
+                    val frame = start + n
+                    require(!occupied[frame]) { "Overlapping drags at frame $frame" }
+                    occupied[frame] = true
+                    val t = (n - previous).toDouble() / (offset - previous)
+                    val phase = when {
+                        n == 0 -> "down"
+                        j == path.length() - 1 && n == offset -> "up"
+                        else -> "move"
+                    }
+                    result.getOrPut(frame) { mutableListOf() }.add(JSONObject().put("action", "_touch")
+                        .put("phase", phase).put("x", x + (endX - x) * t).put("y", y + (endY - y) * t))
+                }
+                previous = offset
+                x = endX
+                y = endY
+            }
+        }
+        return result
+    }
+
     private class Job(val owner: String, val scope: String) {
         val cancelled = AtomicBoolean()
         @Volatile var status: Map<String, Any> = mapOf("state" to "queued")
@@ -56,6 +107,7 @@ internal object RenderMedia {
 
     fun invoke(context: Context, project: String, owner: String, scope: String, op: String, args: JSONObject, fixed: Boolean,
                event: (JSONObject) -> Unit, live: ((JSONObject) -> Pair<CaptureLayers.Pixels, String>)? = null,
+               recording: CaptureLayers.Recording? = null,
                open: (JSONObject) -> ParcelFileDescriptor): Map<String, Any> {
         if (op == "status" || op == "cancel") {
             val id = args.getString("job")
@@ -129,10 +181,10 @@ internal object RenderMedia {
         val bg = args.optInt("background", 0)
         require(count in 2..3600 && fps in 1..120 && step in 0L..10000000L && (fixed || step == 0L) &&
             rate in 100000..100000000 && codec in setOf("av1","h264","hevc"))
-        val events = args.optJSONArray("events")
-        val timeline = (0 until (events?.length() ?: 0)).map { events!!.getJSONObject(it) }.groupBy {
-            it.getInt("frame").also { index -> require(!fixed && index in 0 until count) }
-        }
+        val timeline = timeline(args, count, fixed)
+        val clock = args.optString("clock", if (fixed || timeline.isNotEmpty()) "fixed" else "realtime")
+        require(clock == "fixed" || (!fixed && clock == "realtime"))
+        val playback = if (!fixed && clock == "fixed") requireNotNull(recording) else null
         jobs.entries.removeIf { jobs.size >= 64 && it.value.status["state"] !in listOf("queued", "recording") }
         if (active.size >= 3 || !active.add(scope)) throw HostError("busy", "Recording active")
         val job = Job(owner, scope)
@@ -142,6 +194,7 @@ internal object RenderMedia {
             try {
                 request.put("raw", true)
                 val start = System.nanoTime()
+                val originNs = android.os.SystemClock.elapsedRealtimeNanos()
                 val layers = linkedSetOf<String>()
                 var encoderName: String
                 var w = 0
@@ -150,11 +203,23 @@ internal object RenderMedia {
                     var buffer = ByteArray(0)
                     for (index in 0 until count) {
                         check(!job.cancelled.get())
-                        if (fixed) request.put("frame", index).put("timeUs", if (step == 0L) index * 1000000L / fps else index * step)
-                        else {
+                        val controls = timeline[index].orEmpty()
+                        if (clock == "fixed") {
+                            val timeUs = if (step == 0L) index * 1000000L / fps else index * step
+                            val timing = if (fixed) request else JSONObject()
+                            timing.put("frame", index).put("timeUs", timeUs).put("clockNs", originNs + timeUs * 1000)
+                            playback?.prepare(timing, request.put("redraw", controls.isNotEmpty()))
+                        } else {
                             val delay = (start + index * 1000000000L / fps - System.nanoTime()) / 1000000
                             if (delay > 0) Thread.sleep(delay)
-                            for (action in timeline[index].orEmpty()) event(action.getJSONObject("control"))
+                        }
+                        for (input in controls) {
+                            check(!job.cancelled.get())
+                            try {
+                                event(input)
+                            } catch (e: Exception) {
+                                error("frame $index ${input.optString("action")}: ${e.message}")
+                            }
                         }
                         if (live != null) {
                             val (pixels, layer) = live(request)
@@ -170,19 +235,21 @@ internal object RenderMedia {
                             input.readFully(buffer)
                         }
                         encoder.write(index, buffer, w, h)
-                        job.status = mapOf("state" to "recording", "frames" to index+1)
+                        job.status = mapOf("state" to "recording", "frames" to index+1, "clock" to clock)
                     }
+                    playback?.close()
                     encoder.finish(count)
                     encoderName = encoder.name
                 }
                 check(!job.cancelled.get())
                 job.status = mapOf("state" to "done", "frames" to count, "width" to (w and -2), "height" to (h and -2),
-                    "fps" to fps, "encoder" to encoderName, "codec" to codec) + save(temp, "$base.mp4", true) +
+                    "fps" to fps, "clock" to clock, "encoder" to encoderName, "codec" to codec) + save(temp, "$base.mp4", true) +
                     if (layers.isEmpty()) emptyMap() else mapOf("layer" to (layers.singleOrNull() ?: "mixed"))
             } catch (e: Exception) {
                 job.status = mapOf("state" to if (job.cancelled.get()) "cancelled" else "failed",
                     "error" to (e.message ?: e.javaClass.simpleName).take(240))
             } finally {
+                playback?.close()
                 if (fixed) runCatching { open(JSONObject().put("resume", true)).close() }
                 active.remove(scope)
                 temp.delete()
