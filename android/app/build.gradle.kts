@@ -9,7 +9,7 @@ plugins {
 android {
     sourceSets.getByName("main").res.srcDir("../../default-project/android-res")
     buildFeatures { compose = true; aidl = true; resValues = true }
-    namespace = "dev.flutterlauncher.home"
+    namespace = "dev.atelier.launcher"
     compileSdk { version = release(37) { minorApiLevel = 0 } }
     ndkVersion = flutter.ndkVersion
     externalNativeBuild.cmake {
@@ -47,12 +47,12 @@ android {
             .orElse(providers.environmentVariable("LAUNCHER_GITHUB_CLIENT_ID")).orNull.orEmpty().trim()
         require(githubClientId.matches(Regex("[a-zA-Z0-9_-]*")))
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"${githubClientId}\"")
-        applicationId = "dev.flutterlauncher.home"
+        applicationId = "dev.atelier.launcher"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 26
         targetSdk = 37
-        testInstrumentationRunner = "dev.flutterlauncher.checks.ChecklistProbe"
+        testInstrumentationRunner = "dev.atelier.launcher.checks.ChecklistProbe"
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
         // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`

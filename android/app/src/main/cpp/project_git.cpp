@@ -619,7 +619,7 @@ string perform(const Args &a) {
 
 // Standard UTF-8, including non-BMP project names and commit messages.
 extern "C" JNIEXPORT jbyteArray JNICALL
-Java_dev_flutterlauncher_home_GitNative_execute(JNIEnv *env, jobject, jbyteArray request) {
+Java_dev_atelier_launcher_GitNative_execute(JNIEnv *env, jobject, jbyteArray request) {
     string input(env->GetArrayLength(request), '\0'), response;
     env->GetByteArrayRegion(request, 0, input.size(), reinterpret_cast<jbyte*>(input.data()));
     try {

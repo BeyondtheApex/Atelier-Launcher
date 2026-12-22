@@ -1,8 +1,8 @@
--keep class dev.flutterlauncher.home.GitNative { *; }
+-keep class dev.atelier.launcher.GitNative { *; }
 # TypeDescription initializes its logger with Class.getPackage().getName().
 -keepnames class org.yaml.snakeyaml.TypeDescription
 -keeppackagenames org.yaml.snakeyaml.**
--keep class dev.flutterlauncher.home.HostError { <init>(java.lang.String, java.lang.String); }
+-keep class dev.atelier.launcher.HostError { <init>(java.lang.String, java.lang.String); }
 
 # Ktor probes for an IntelliJ JVM debugger through optional JMX classes.
 -dontwarn java.lang.management.ManagementFactory

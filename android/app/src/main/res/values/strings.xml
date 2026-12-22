@@ -375,8 +375,8 @@
     <string name="ui_after">"\n\nAfter\n"</string>
     <string name="ui_file_missing">"(file missing)"</string>
     <string name="ui_empty_file">"(empty file)"</string>
-    <string name="app_name">"Search Home"</string>
-    <string name="manager_name">"Desktop manager"</string>
+    <string name="app_name">"Atelier Launcher"</string>
+    <string name="manager_name">"Atelier Studio"</string>
     <string name="ui_build_task">"Build task"</string>
     <string name="wallpaper_activity_name">"Profile wallpaper"</string>
     <string name="wallpaper_flutter_preview">Preview with Flutter</string>

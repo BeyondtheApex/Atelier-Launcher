@@ -375,8 +375,8 @@
     <string name="ui_after">"\n\n修改后\n"</string>
     <string name="ui_file_missing">"（文件不存在）"</string>
     <string name="ui_empty_file">"（空文件）"</string>
-    <string name="app_name">"搜索桌面"</string>
-    <string name="manager_name">"桌面管理"</string>
+    <string name="app_name">"Atelier 桌面"</string>
+    <string name="manager_name">"Atelier Studio"</string>
     <string name="ui_build_task">"构建任务"</string>
     <string name="wallpaper_activity_name">"配置壁纸"</string>
     <string name="wallpaper_flutter_preview">叠加 Flutter 画面</string>

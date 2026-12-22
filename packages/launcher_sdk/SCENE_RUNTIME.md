@@ -27,7 +27,7 @@ Future<ui.Image> loadLayer(String stem, Future<ui.Image> Function() webp) async 
 
 ## 共享传感器
 
-[MotionHub](../../android/app/src/main/kotlin/dev/flutterlauncher/home/MotionHub.kt) 运行在宿主默认进程。每种支持的默认传感器只有一个系统监听，工作线程合并各引擎可见且未暂停的需求。桌面、正式壁纸和使用真实数据的预览经过同一仲裁。模拟预览保持独立。原来的 watch、兼容加速度流和游标接口都在 [MotionSensors](../../android/app/src/main/kotlin/dev/flutterlauncher/home/MotionSensors.kt) 汇合。
+[MotionHub](../../android/app/src/main/kotlin/dev/atelier/launcher/MotionHub.kt) 运行在宿主默认进程。每种支持的默认传感器只有一个系统监听，工作线程合并各引擎可见且未暂停的需求。桌面、正式壁纸和使用真实数据的预览经过同一仲裁。模拟预览保持独立。原来的 watch、兼容加速度流和游标接口都在 [MotionSensors](../../android/app/src/main/kotlin/dev/atelier/launcher/MotionSensors.kt) 汇合。
 
 在 launcher.json 声明 `sensors.subscribe`。获取目录另声明 `sensors.list`，读取历史另声明 `sensors.events`。状态、调整和关闭只允许使用本引擎已有的句柄。正式壁纸支持这些接口。需要前台窗口的触感和系统操作仍由桌面执行。
 

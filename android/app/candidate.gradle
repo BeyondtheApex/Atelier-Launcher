@@ -169,7 +169,7 @@ tasks.register('verifyLauncherApk') {
                 if (abi == 'x86_64') { required.remove('libqemux64.so'); required.add('libqemu_x64host.so') }
                 required.addAll(['libflutter_preview.so', 'libflutter.so', 'liblauncher_layer.so'])
                 if (abi == 'arm64-v8a') required.addAll(['libdart_gen_snapshot.so', 'libdart_preview_runtime.so', 'libdart_preview_frontend.so'])
-                def previewDirectory = providers.gradleProperty('previewEngineDir').getOrElse('../build/dual-apk/preview-engines')
+                def previewDirectory = providers.gradleProperty('previewEngineDir').getOrElse('toolchain/preview-engines')
                 def built = new JsonSlurper().parse(new File(rootProject.file(previewDirectory), "${abi}/build.json"))
                 def engineEntry = zip.getEntry("lib/${abi}/libflutter_preview.so")
                 if (!engineEntry || zip.getInputStream(engineEntry).withCloseable {

@@ -1,4 +1,4 @@
-# Launcher Link
+# Atelier Link
 
 Install matching launcher and Runner APKs. Updating an existing installation requires its original signing key.
 
@@ -9,7 +9,7 @@ Run the installer once. It requests elevation only for installing WinFsp when ne
 ## Pair once
 
 Install both APKs and keep the phone and computer on the same LAN. In Desktop Projects,
-open More → Launcher Link, generate a pairing code and transfer it privately to the
+open More → Atelier Link, generate a pairing code and transfer it privately to the
 Windows clipboard. Select the tray's clipboard pairing command. Generating another code
 disconnects the old pairing. An upgrade keeps the existing pairing and shares only its
 previously authorized project. Use Copy MCP Configuration in the tray and restart the
@@ -75,7 +75,7 @@ with Runner access, including network, other Runner workspaces and its Android g
 
 ## One-time Android settings
 
-Check Launcher Link → Background connection settings. Allow associated startup of
+Check Atelier Link → Background connection settings. Allow associated startup of
 Development Runner by Search Desktop on phones that restrict it. Allow background
 activity for both apps if the OS stops the connection. The service retries Runner
 connections automatically. For `preview_launch_blocked`, keep the phone unlocked and

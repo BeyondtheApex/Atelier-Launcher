@@ -335,7 +335,7 @@ impl FileSystemContext for RemoteFs {
     fn get_volume_info(&self, out: &mut VolumeInfo) -> winfsp::Result<()> {
         out.total_size = 512 * 1024 * 1024;
         out.free_size = 256 * 1024 * 1024;
-        out.set_volume_label("Launcher Link");
+        out.set_volume_label("Atelier Link");
         Ok(())
     }
 

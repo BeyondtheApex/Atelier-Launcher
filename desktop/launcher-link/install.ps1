@@ -21,7 +21,7 @@ $null = New-Item -ItemType Directory -Path $directory -Force
 $target = Join-Path $directory 'launcher-link.exe'
 Copy-Item -LiteralPath $program -Destination $target
 $shell = New-Object -ComObject WScript.Shell
-$shortcut = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) 'Launcher Link.lnk'))
+$shortcut = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) 'Atelier Link.lnk'))
 $shortcut.TargetPath = $target
 $shortcut.Arguments = 'tray'
 $shortcut.Save()

@@ -89,7 +89,7 @@ impl Device {
         );
         ensure!(
             status["result"]["protocol"] == 2,
-            "Update Launcher Link on the phone to use shared projects"
+            "Update Atelier Link on the phone to use shared projects"
         );
         Ok(connection)
     }

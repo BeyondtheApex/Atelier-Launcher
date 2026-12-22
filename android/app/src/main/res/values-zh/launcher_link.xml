@@ -15,7 +15,7 @@
     <string name="runner_request">未豁免 · 去设置</string>
     <string name="runner_optional">按需设置</string>
     <string name="runner_startup_settings_unavailable">系统未开放此入口，可在系统设置中搜索相关选项。</string>
-    <string name="launcher_link_title">电脑连接</string>
+    <string name="launcher_link_title">Atelier Link</string>
     <string name="launcher_link_listening">等待已配对的电脑连接</string>
     <string name="agent_remote_access">允许远程 Agent 访问</string>
     <string name="agent_remote_note">已配对的电脑可以编辑、复制和预览项目，操作 Git，并修改你勾选的源码包。电脑可运行脚本，访问整个运行器的数据和系统权限，请按需授权。关闭后断开此项目挂载。</string>
@@ -27,7 +27,7 @@
     <string name="link_pair_help">生成配对码，在电脑托盘中选择「从剪贴板配对」。只需配对一次。电脑新建的项目自动允许远程访问，其他项目请在「Agent 设置」中单独开启。重新配对会断开旧连接。</string>
     <string name="link_shared">已授权项目：%1$s</string>
     <string name="link_none">暂无</string>
-    <string name="link_launch_blocked">如果系统阻止后台打开预览，请在系统设置中允许「搜索桌面」后台弹出界面或显示在其他应用上层。请保持手机解锁。</string>
+    <string name="link_launch_blocked">如果系统阻止后台打开预览，请在系统设置中允许「Atelier 桌面」后台弹出界面或显示在其他应用上层。请保持手机解锁。</string>
     <string name="link_overlay_settings">显示在其他应用上层</string>
     <string name="launcher_link_pair">生成配对码</string>
     <string name="launcher_link_revoke">撤销配对</string>

@@ -134,7 +134,7 @@ def natives = tasks.register('prepareCompilerLibraries', Sync) {
             }
         }
     }
-    def previewDirectory = providers.gradleProperty('previewEngineDir').getOrElse('../build/dual-apk/preview-engines')
+    def previewDirectory = providers.gradleProperty('previewEngineDir').getOrElse('toolchain/preview-engines')
     ['x64': 'x86_64', 'arm64': 'arm64-v8a'].each { cpu, abi ->
         def library = new File(rootProject.file(previewDirectory), "${abi}/libflutter_preview.so")
         def receipt = new File(library.parentFile, 'build.json')

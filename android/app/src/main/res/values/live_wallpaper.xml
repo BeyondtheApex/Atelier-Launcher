@@ -1,5 +1,5 @@
 <resources>
-    <string name="live_wallpaper">Flutter live wallpaper</string>
+    <string name="live_wallpaper">Atelier live wallpaper</string>
     <string name="publish_wallpaper">Set as live wallpaper</string>
     <string name="open_wallpaper">Open system wallpaper preview</string>
     <string name="previous_wallpaper">Previous live wallpaper</string>
@@ -30,5 +30,5 @@
     <string name="layer_loading">Preparing</string>
     <string name="layer_failed">Preview failed</string>
     <string name="paper_preview">Preview wallpaper alone</string>
-    <string name="playback_access">Launcher music controls</string>
+    <string name="playback_access">Atelier Launcher · Music controls</string>
 </resources>

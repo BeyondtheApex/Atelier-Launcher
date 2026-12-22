@@ -5,7 +5,7 @@
 #include <string.h>
 #include <time.h>
 
-#define JNI_METHOD(name) Java_dev_flutterlauncher_home_ScopedSql_##name
+#define JNI_METHOD(name) Java_dev_atelier_launcher_ScopedSql_##name
 #define DB(value) ((Connection *)(intptr_t)(value))
 #define STMT(value) ((sqlite3_stmt *)(intptr_t)(value))
 typedef struct { sqlite3 *db; int64_t deadline; int altering_main; } Connection;
@@ -30,7 +30,7 @@ static void failure(JNIEnv *env, int rc) {
         case SQLITE_IOERR: case SQLITE_CANTOPEN: code = "storage_unavailable"; break;
         default: code = "invalid_sql"; break;
     }
-    jclass type = (*env)->FindClass(env, "dev/flutterlauncher/home/HostError");
+    jclass type = (*env)->FindClass(env, "dev/atelier/launcher/HostError");
     if (!type) return;
     jmethodID ctor = (*env)->GetMethodID(env, type, "<init>", "(Ljava/lang/String;Ljava/lang/String;)V");
     if (!ctor) return;

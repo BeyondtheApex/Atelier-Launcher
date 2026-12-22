@@ -41,10 +41,10 @@
     <uses-permission android:name="android.permission.health.READ_DISTANCE"/>
     <uses-feature android:name="android.hardware.sensor.stepcounter" android:required="false"/>
     <uses-permission android:name="android.permission.READ_CONTACTS"/>
-    <permission android:name="dev.flutterlauncher.home.permission.STORAGE_EVENTS" android:protectionLevel="signature"/>
-    <uses-permission android:name="dev.flutterlauncher.home.permission.STORAGE_EVENTS"/>
-    <permission android:name="dev.flutterlauncher.home.permission.BIND_RUNNER" android:protectionLevel="signature"/>
-    <uses-permission android:name="dev.flutterlauncher.home.permission.BIND_RUNNER"/>
+    <permission android:name="dev.atelier.launcher.permission.STORAGE_EVENTS" android:protectionLevel="signature"/>
+    <uses-permission android:name="dev.atelier.launcher.permission.STORAGE_EVENTS"/>
+    <permission android:name="dev.atelier.launcher.permission.BIND_RUNNER" android:protectionLevel="signature"/>
+    <uses-permission android:name="dev.atelier.launcher.permission.BIND_RUNNER"/>
     <!-- Declared by the widget host. Ordinary installs use Android's bind-consent activity. -->
     <uses-permission android:name="android.permission.BIND_APPWIDGET" tools:ignore="ProtectedPermissions"/>
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" tools:ignore="ProtectedPermissions"/>
@@ -58,7 +58,7 @@
         <package android:name="com.miui.securitycenter"/>
         <package android:name="com.coloros.safecenter"/>
         <package android:name="com.oplus.safecenter"/>
-        <package android:name="dev.flutterlauncher.runner"/>
+        <package android:name="dev.atelier.runner"/>
         <intent><action android:name="org.adw.launcher.THEMES"/></intent>
         <intent><action android:name="com.novalauncher.THEME"/></intent>
         <intent><action android:name="android.intent.action.DELETE"/><data android:scheme="package"/></intent>
@@ -78,7 +78,7 @@
         <provider android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku" android:enabled="true" android:exported="true"
             android:multiprocess="false" android:permission="android.permission.INTERACT_ACROSS_USERS_FULL"/>
-        <provider android:name=".PreviewLayers" android:authorities="dev.flutterlauncher.home.layers" android:exported="false"/>
+        <provider android:name=".PreviewLayers" android:authorities="dev.atelier.launcher.layers" android:exported="false"/>
         <service android:name=".PlaybackAccess" android:exported="false"
             android:label="@string/playback_access" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
@@ -106,7 +106,7 @@
         </activity-alias>
         <activity android:name=".HomeActivity" android:process=":desktop"
             android:exported="true" android:launchMode="singleTask"
-            android:taskAffinity="dev.flutterlauncher.home.desktop"
+            android:taskAffinity="dev.atelier.launcher.desktop"
             android:excludeFromRecents="true" android:screenOrientation="portrait"
             android:theme="@style/LaunchTheme"
             android:configChanges="assetsPaths|orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
@@ -122,14 +122,14 @@
             android:theme="@style/ManagementTheme"/>
         <activity android:name=".PinRequestActivity" android:exported="true" android:process=":desktop"
             android:permission="android.permission.BIND_APPWIDGET" android:excludeFromRecents="true"
-            android:taskAffinity="dev.flutterlauncher.home.pin" android:theme="@android:style/Theme.NoDisplay">
+            android:taskAffinity="dev.atelier.launcher.pin" android:theme="@android:style/Theme.NoDisplay">
             <intent-filter>
                 <action android:name="android.content.pm.action.CONFIRM_PIN_APPWIDGET"/>
                 <action android:name="android.content.pm.action.CONFIRM_PIN_SHORTCUT"/>
                 <category android:name="android.intent.category.DEFAULT"/>
             </intent-filter>
         </activity>
-        <activity android:name=".JitPreparationActivity" android:label="@string/ui_preparing_jit_preview" android:taskAffinity="dev.flutterlauncher.home.preview_jit"
+        <activity android:name=".JitPreparationActivity" android:label="@string/ui_preparing_jit_preview" android:taskAffinity="dev.atelier.launcher.preview_jit"
             android:exported="false" android:process=":preview_jit"
             android:theme="@style/ManagementTheme" android:screenOrientation="portrait"
             android:configChanges="assetsPaths|orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"/>
@@ -145,7 +145,7 @@
         <activity android:name=".JitSystemActivity" android:exported="false" android:process=":preview_jit"
             android:theme="@style/ManagementTheme"
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|fontScale|uiMode|density|locale|layoutDirection"/>
-        <activity android:name=".AotPreviewActivity" android:taskAffinity="dev.flutterlauncher.home.preview_aot" android:exported="false" android:process=":preview_aot"
+        <activity android:name=".AotPreviewActivity" android:taskAffinity="dev.atelier.launcher.preview_aot" android:exported="false" android:process=":preview_aot"
             android:theme="@style/NormalTheme" android:screenOrientation="portrait"
             android:hardwareAccelerated="true" android:windowSoftInputMode="adjustResize"
             android:configChanges="assetsPaths|orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"/>
@@ -153,11 +153,11 @@
             android:theme="@style/PreviewOverlayTheme" />
         <activity android:name=".SecondRunnerToolsActivity" android:exported="false" android:process=":preview_jit2"
             android:theme="@style/PreviewOverlayTheme" />
-        <activity android:name=".SecondJitPreparationActivity" android:label="@string/ui_preparing_jit_preview" android:taskAffinity="dev.flutterlauncher.home.preview_jit2"
+        <activity android:name=".SecondJitPreparationActivity" android:label="@string/ui_preparing_jit_preview" android:taskAffinity="dev.atelier.launcher.preview_jit2"
             android:exported="false" android:process=":preview_jit2"
             android:theme="@style/ManagementTheme" android:screenOrientation="portrait"
             android:configChanges="assetsPaths|orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"/>
-        <activity android:name=".SecondAotPreviewActivity" android:taskAffinity="dev.flutterlauncher.home.preview_aot2" android:exported="false" android:process=":preview_aot2"
+        <activity android:name=".SecondAotPreviewActivity" android:taskAffinity="dev.atelier.launcher.preview_aot2" android:exported="false" android:process=":preview_aot2"
             android:theme="@style/NormalTheme" android:screenOrientation="portrait"
             android:hardwareAccelerated="true" android:windowSoftInputMode="adjustResize"
             android:configChanges="assetsPaths|orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"/>
@@ -168,26 +168,26 @@
         <service android:name=".LauncherLinkService" android:exported="false" android:foregroundServiceType="connectedDevice"/>
         <activity android:name=".BackgroundProcessesActivity" android:theme="@style/ManagementTheme" android:exported="false"/>
         <activity android:name=".ResourcesActivity" android:theme="@style/ManagementTheme" android:exported="false"/>
-        <provider android:name=".HapticProvider" android:authorities="dev.flutterlauncher.home.haptics" android:exported="false"/>
-        <provider android:name=".PreviewProvider" android:authorities="dev.flutterlauncher.home.preview"
+        <provider android:name=".HapticProvider" android:authorities="dev.atelier.launcher.haptics" android:exported="false"/>
+        <provider android:name=".PreviewProvider" android:authorities="dev.atelier.launcher.preview"
             android:process=":preview_jit" android:exported="false"/>
-        <provider android:name=".SecondPreviewProvider" android:authorities="dev.flutterlauncher.home.preview2"
+        <provider android:name=".SecondPreviewProvider" android:authorities="dev.atelier.launcher.preview2"
             android:process=":preview_jit2" android:exported="false"/>
-        <provider android:name=".PreviewWindowProvider" android:authorities="dev.flutterlauncher.home.window"
+        <provider android:name=".PreviewWindowProvider" android:authorities="dev.atelier.launcher.window"
             android:process=":preview_jit" android:exported="false" android:grantUriPermissions="true"/>
-        <provider android:name=".SecondPreviewWindowProvider" android:authorities="dev.flutterlauncher.home.window2"
+        <provider android:name=".SecondPreviewWindowProvider" android:authorities="dev.atelier.launcher.window2"
             android:process=":preview_jit2" android:exported="false" android:grantUriPermissions="true"/>
         <activity android:name=".SecondAotToolsActivity" android:exported="false" android:process=":preview_aot2"
             android:theme="@style/PreviewOverlayTheme" />
-        <provider android:name=".SecondAotWindowProvider" android:authorities="dev.flutterlauncher.home.aotwindow2"
+        <provider android:name=".SecondAotWindowProvider" android:authorities="dev.atelier.launcher.aotwindow2"
             android:process=":preview_aot2" android:exported="false" android:grantUriPermissions="true"/>
         <activity android:name=".AotToolsActivity" android:exported="false" android:process=":preview_aot"
             android:theme="@style/PreviewOverlayTheme" />
-        <provider android:name=".AotWindowProvider" android:authorities="dev.flutterlauncher.home.aotwindow"
+        <provider android:name=".AotWindowProvider" android:authorities="dev.atelier.launcher.aotwindow"
             android:process=":preview_aot" android:exported="false" android:grantUriPermissions="true"/>
-        <provider android:name=".ModelProvider" android:authorities="dev.flutterlauncher.home.models"
+        <provider android:name=".ModelProvider" android:authorities="dev.atelier.launcher.models"
             android:exported="false"/>
-        <provider android:name=".BuildProvider" android:authorities="dev.flutterlauncher.home.builds"
+        <provider android:name=".BuildProvider" android:authorities="dev.atelier.launcher.builds"
             android:exported="false"/>
         <activity android:name=".BuildActivity" android:exported="false"
             android:theme="@style/ManagementTheme" android:label="@string/ui_build_task"/>

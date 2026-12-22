@@ -12,7 +12,7 @@
 
 ## Flutter 界面自动化
 
-管理聊天与 Launcher Link 提供 `ui.targets`、`ui.control`、`ui.media` 和 `ui.script`。在管理聊天里选择可编辑项目，打开模型的工具和源码权限，并勾选对应工具。使用脚本时还要打开日志权限和 `dart.start`、`dart.read`、`dart.cancel`、`ui.control`。已有会话保留原工具清单。
+管理聊天与 Atelier Link 提供 `ui.targets`、`ui.control`、`ui.media` 和 `ui.script`。在管理聊天里选择可编辑项目，打开模型的工具和源码权限，并勾选对应工具。使用脚本时还要打开日志权限和 `dart.start`、`dart.read`、`dart.cancel`、`ui.control`。已有会话保留原工具清单。
 
 运行器在构建目录生成入口库。项目原文件、入口 URI 和热重载路径保持独立。更新运行器后重新启动 JIT 或重新构建 AOT。用 `ui.targets` 获取本项目的 session、mode 和 target。连接电脑时仅列出已共享项目的预览。手机管理聊天还能选择已重新构建并运行的自定义正式桌面。预览重启时重新查询，不把旧节点或旧会话用于新实例。
 
@@ -49,7 +49,7 @@ print(result['count']);
 
 两种接口都先把文件写进所操作项目的工作目录。PNG 放在 `renders/images/`，MP4 放在 `renders/videos/`。返回值 `file` 是项目相对路径。文件名由可选的 `name` 和随机后缀组成。录制过程中如果工作区被替换，保存会失败。内置只读桌面和无项目脚本使用应用文件目录下各自的子目录，返回绝对路径。只有显式传入 `gallery: true` 才会另存副本，Android 10 及以上写入相册的 LauncherStudio 目录。副本失败时检查 `galleryError`，项目文件仍保留。
 
-- `ui.media` 使用 `ui.targets` 返回的 `session`。手机管理聊天能选择正式桌面和预览，Launcher Link 仅能选择预览。内置桌面的源码只读，已授权的自动化脚本可以操作和采集正在运行的实例。录制时可以用 `events` 在指定帧采集前触发控件动作，需要额外授权 `ui.control`。有事件时默认使用 `clock: 'fixed'`，无事件时默认使用 `clock: 'realtime'`。
+- `ui.media` 使用 `ui.targets` 返回的 `session`。手机管理聊天能选择正式桌面和预览，Atelier Link 仅能选择预览。内置桌面的源码只读，已授权的自动化脚本可以操作和采集正在运行的实例。录制时可以用 `events` 在指定帧采集前触发控件动作，需要额外授权 `ui.control`。有事件时默认使用 `clock: 'fixed'`，无事件时默认使用 `clock: 'realtime'`。
 - `dart.media` 使用 `dart.start` 在 render 模式返回的 `run`。等待状态为 running。自定义步长 `stepUs` 只在独立渲染进程生效。项目 SDK 调用方可使用 `LauncherDartRun.save`、`record` 和 `recording`，需声明对应的宿主操作。
 - `op: "save"` 同步保存整幅 Flutter 画面。可选 `element: {"key":"card"}` 只渲染指定组件，支持组件树的 key、type、id 与从 0 开始的 index。选中组件需已布局并对应 RenderBox。复杂组件建议使用带 ValueKey 的 RepaintBoundary。PNG 保留原有透明度。系统遮罩、原生视图等独立图层不在 Flutter 画面内。scale 范围为 0.1 到 4，默认 1，单帧上限 900 万像素。
 - `op: "record"` 返回 job。保持会话运行，用相同 run 或 session 携带 job 和 `op: "status"` 轮询，直到 done、failed 或 cancelled。用 `op: "cancel"` 请求取消。每个实例同时允许一项录制。

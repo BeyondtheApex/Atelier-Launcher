@@ -9,7 +9,7 @@ def runtimeBaseline = [
 def hostOnly = [
     'android.permission.BIND_APPWIDGET', 'android.permission.READ_CONTACTS', 'android.permission.WRITE_CONTACTS',
     'android.permission.READ_CALENDAR', 'android.permission.WRITE_CALENDAR', 'android.permission.SET_WALLPAPER',
-    'dev.flutterlauncher.home.permission.BIND_RUNNER', 'dev.flutterlauncher.home.permission.STORAGE_EVENTS'
+    'dev.atelier.launcher.permission.BIND_RUNNER', 'dev.atelier.launcher.permission.STORAGE_EVENTS'
 ] as Set
 
 def inspectManifest = { String tree ->

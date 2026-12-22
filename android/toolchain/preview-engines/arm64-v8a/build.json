@@ -1,0 +1,15 @@
+{
+  "engine": "4d35714800b9266b6693a58e1225ecd7e9e45ed7",
+  "dart": "fa8c1270c374c1346931583a17c3b7f278d3822d",
+  "gn": [
+    "--target-dir",
+    "ci/android_debug_arm64",
+    "--android",
+    "--android-cpu=arm64",
+    "--no-lto",
+    "--no-rbe",
+    "--no-goma"
+  ],
+  "patch": "92d748c628d1e9d0ed08388f24941faf11d41b254398d6af2cd534daa488b966",
+  "library": "a715d4a9031fc02fc1adb2e86d6f9159829aed0e172357be5df1de031a52d499"
+}

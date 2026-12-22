@@ -15,7 +15,7 @@
     <string name="runner_request">Not exempt · Set up</string>
     <string name="runner_optional">Optional · Settings</string>
     <string name="runner_startup_settings_unavailable">This shortcut is unavailable. Try searching in system settings.</string>
-    <string name="launcher_link_title">Launcher Link</string>
+    <string name="launcher_link_title">Atelier Link</string>
     <string name="launcher_link_listening">Available to the paired computer</string>
     <string name="agent_remote_access">Allow remote Agent access</string>
     <string name="agent_remote_note">Paired computers can edit, copy and preview projects, use Git and edit source packages you select. Scripts can access all Runner data and its device permissions. Grant only necessary permissions. Switching off disconnects the mount.</string>
@@ -33,7 +33,7 @@
     <string name="launcher_link_revoke">Revoke pairing</string>
     <string name="launcher_link_copy">Copy pairing code</string>
     <string name="launcher_link_code">Show or hide pairing code</string>
-    <string name="launcher_link_error">Launcher Link could not start. Check local network access.</string>
+    <string name="launcher_link_error">Atelier Link could not start. Check local network access.</string>
     <string name="launcher_link_background_settings">Background connection settings</string>
     <string name="runner_connected_help">The runner is reachable. Check battery settings only if it often disconnects in the background.</string>
     <string name="runner_skip">Optional</string>

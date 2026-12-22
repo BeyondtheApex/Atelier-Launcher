@@ -2,8 +2,8 @@ import groovy.json.JsonSlurper
 
 // Check the wire names at the dispatch boundaries, including event-only operations.
 def contract = file('src/main/assets/host-api.json')
-def host = file('src/main/java/dev/flutterlauncher/home')
-def kotlinHost = file('src/main/kotlin/dev/flutterlauncher/home')
+def host = file('src/main/java/dev/atelier/launcher')
+def kotlinHost = file('src/main/kotlin/dev/atelier/launcher')
 def sdk = fileTree('../../packages/launcher_sdk/lib') { include '**/*.dart' }
 def manifest = file('../../launcher.json')
 

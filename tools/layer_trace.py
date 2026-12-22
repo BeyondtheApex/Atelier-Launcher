@@ -17,7 +17,7 @@ def drags(trace):
     moves = 0
     for row in trace.query("""
         SELECT ts, name FROM slice
-        WHERE name LIKE 'publishMotionEvent%flutterlauncher.home%HomeActivity%'
+        WHERE name LIKE 'publishMotionEvent%atelier.launcher%HomeActivity%'
         ORDER BY ts
     """):
         if 'action=DOWN)' in row.name:
@@ -39,8 +39,8 @@ def render_threads(trace):
         SELECT p.pid, t.tid, s.name AS surface, count(*) AS frames
         FROM slice s JOIN thread_track tt ON tt.id = s.track_id
         JOIN thread t USING (utid) JOIN process p USING (upid)
-        WHERE (p.name LIKE 'dev.flutterlauncher.home:%wallpaper'
-               OR p.name = 'dev.flutterlauncher.home:desktop')
+        WHERE (p.name LIKE 'dev.atelier.launcher:%wallpaper'
+               OR p.name = 'dev.atelier.launcher:desktop')
           AND (s.name LIKE 'dequeueBuffer - SurfaceTexture-%'
                OR s.name LIKE 'dequeueBuffer - Wallpaper%')
         GROUP BY p.pid, t.tid, s.name ORDER BY p.pid, t.tid, s.name
@@ -60,15 +60,15 @@ def load(trace, gaps, startup_ms=0):
         JOIN actual_frame_timeline_slice d
           ON d.display_frame_token = a.display_frame_token
         WHERE d.layer_name IS NULL AND d.dur > 0
-          AND a.layer_name LIKE '%flutterlauncher.home%HomeActivity%'
+          AND a.layer_name LIKE '%atelier.launcher%HomeActivity%'
           AND a.present_type != 'Dropped Frame'
     """))
     wallpaper = list(trace.query("""
         SELECT s.ts AS ts FROM slice s
         JOIN thread_track tt ON tt.id = s.track_id
         JOIN thread t USING (utid) JOIN process p USING (upid)
-        WHERE (p.name LIKE 'dev.flutterlauncher.home:%wallpaper'
-               OR p.name = 'dev.flutterlauncher.home:desktop')
+        WHERE (p.name LIKE 'dev.atelier.launcher:%wallpaper'
+               OR p.name = 'dev.atelier.launcher:desktop')
           AND s.name LIKE 'onFrameAvailable - Wallpaper%'
     """))
     for down, up, _ in windows:
@@ -92,10 +92,10 @@ def load(trace, gaps, startup_ms=0):
     for row in trace.query("""
         SELECT client_process AS src, server_process AS dst, count(*) AS total
         FROM android_binder_txns
-        WHERE (client_process = 'dev.flutterlauncher.home:desktop'
-               AND server_process LIKE 'dev.flutterlauncher.home:%wallpaper')
-           OR (server_process = 'dev.flutterlauncher.home:desktop'
-               AND client_process LIKE 'dev.flutterlauncher.home:%wallpaper')
+        WHERE (client_process = 'dev.atelier.launcher:desktop'
+               AND server_process LIKE 'dev.atelier.launcher:%wallpaper')
+           OR (server_process = 'dev.atelier.launcher:desktop'
+               AND client_process LIKE 'dev.atelier.launcher:%wallpaper')
         GROUP BY 1, 2
     """):
         print(f'{row.src} -> {row.dst}  {row.total} Binder transactions')

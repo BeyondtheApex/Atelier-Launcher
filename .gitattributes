@@ -9,3 +9,7 @@
 *.pftrace binary
 # SSE dispatches its final event on an empty line.
 *.sse whitespace=trailing-space,space-before-tab,cr-at-eol,-blank-at-eof
+
+# Preserve the SDK's verbatim third-party notices.
+android/toolchain/preview-engines/LICENSE -whitespace
+*.so binary

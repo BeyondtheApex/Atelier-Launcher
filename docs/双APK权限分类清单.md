@@ -1,6 +1,6 @@
 # 双 APK 权限分类清单
 
-主包为 `dev.flutterlauncher.home`，从包为 `dev.flutterlauncher.runner`，各自使用独立 UID。适用范围为 API 26 起、target SDK 37。A 按预装插件的实际依赖登记，B 按 Launcher SDK 契约登记，C 按运行器基础环境登记。同一 Android 权限可服务多条路径，最终 APK 按权限名去重。
+主包为 `dev.atelier.launcher`，从包为 `dev.atelier.runner`，各自使用独立 UID。适用范围为 API 26 起、target SDK 37。A 按预装插件的实际依赖登记，B 按 Launcher SDK 契约登记，C 按运行器基础环境登记。同一 Android 权限可服务多条路径，最终 APK 按权限名去重。
 
 最终权限以合并后的 APK 为准。使用[权限检查脚本](../android/runner/permissions.gradle)核对从包权限子集、版本上限和独立 UID 配置。[运行模型](双APK运行与权限模型.md)
 
@@ -37,11 +37,11 @@
 | `android.permission.ACCESS_HIDDEN_PROFILES` | 主包声明，涉及 Launcher 查询私密空间等隐藏配置文件 | Android 按系统版本、Home 角色及配置文件状态决定可见性。 |
 | `android.permission.BIND_APPWIDGET` | 主包以小组件宿主身份声明，供 `widgets.bind` 等流程使用 | 系统保护权限。普通安装走 Android 的小组件绑定确认，主包持有绑定记录。 |
 | `android.permission.ACCESS_LOCAL_NETWORK` | 主包声明，用于调试面板开放局域网连接 | 主包在 API 37 及以上选择非回环调试地址时检查并按需请求运行时授权。 |
-| `dev.flutterlauncher.home.permission.BIND_RUNNER` | 主包定义并请求的签名权限，保护从包导出的运行服务和预览窗口 | Android 检查启动或绑定组件的调用方。方向为主包进入从包。从包组件的 `android:permission` 指定来访条件。 |
-| `dev.flutterlauncher.home.permission.STORAGE_EVENTS` | 主包定义并请求的签名权限，用于配置、存储和壁纸变更广播 | 主包内部广播按包和签名权限限制收发。 |
-| `dev.flutterlauncher.home.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | AndroidX Core 1.18.0 带入的主包签名权限，用于动态接收器兼容实现 | Android 按签名处理。从包 Manifest 显式移除了从包同名后缀的定义和请求。 |
+| `dev.atelier.launcher.permission.BIND_RUNNER` | 主包定义并请求的签名权限，保护从包导出的运行服务和预览窗口 | Android 检查启动或绑定组件的调用方。方向为主包进入从包。从包组件的 `android:permission` 指定来访条件。 |
+| `dev.atelier.launcher.permission.STORAGE_EVENTS` | 主包定义并请求的签名权限，用于配置、存储和壁纸变更广播 | 主包内部广播按包和签名权限限制收发。 |
+| `dev.atelier.launcher.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | AndroidX Core 1.18.0 带入的主包签名权限，用于动态接收器兼容实现 | Android 按签名处理。从包 Manifest 显式移除了从包同名后缀的定义和请求。 |
 
-来源与实现见[主包 Manifest](../android/app/src/main/AndroidManifest.xml)、[从包 Manifest](../android/runner/src/main/AndroidManifest.xml)、[SDK 操作契约](../android/app/src/main/assets/host-api.json)、[局域网调试](../android/app/src/main/kotlin/dev/flutterlauncher/home/PreviewDebugPanel.kt)和[存储事件](../android/app/src/main/kotlin/dev/flutterlauncher/home/StorageEvents.kt)。
+来源与实现见[主包 Manifest](../android/app/src/main/AndroidManifest.xml)、[从包 Manifest](../android/runner/src/main/AndroidManifest.xml)、[SDK 操作契约](../android/app/src/main/assets/host-api.json)、[局域网调试](../android/app/src/main/kotlin/dev/atelier/launcher/PreviewDebugPanel.kt)和[存储事件](../android/app/src/main/kotlin/dev/atelier/launcher/StorageEvents.kt)。
 
 ### 通过系统角色、选择器或项目记录授权的能力
 

@@ -215,7 +215,7 @@ async fn bridge(request: &Value) -> Result<Value> {
                 }
                 tokio::time::sleep(Duration::from_millis(80)).await;
             }
-            Err(error) => return Err(error).context("Cannot connect to the Launcher Link tray"),
+            Err(error) => return Err(error).context("Cannot connect to the Atelier Link tray"),
         }
     };
     let mut data = serde_json::to_vec(request)?;
@@ -225,7 +225,7 @@ async fn bridge(request: &Value) -> Result<Value> {
     let read = tokio::io::BufReader::new(client)
         .read_line(&mut response)
         .await?;
-    ensure!(read > 0, "Launcher Link closed the request");
+    ensure!(read > 0, "Atelier Link closed the request");
     Ok(serde_json::from_str(&response)?)
 }
 

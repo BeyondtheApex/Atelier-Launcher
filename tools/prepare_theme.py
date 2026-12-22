@@ -1,4 +1,4 @@
-"""Expose the private submodule at Flutter's standard project paths."""
+"""Expose the default theme submodule at Flutter's standard project paths."""
 import os
 from pathlib import Path
 import subprocess

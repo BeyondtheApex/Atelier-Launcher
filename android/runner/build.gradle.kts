@@ -10,14 +10,14 @@ val local = Properties().apply {
 }
 
 android {
-    namespace = "dev.flutterlauncher.runner"
+    namespace = "dev.atelier.runner"
     compileSdk { version = release(37) { minorApiLevel = 0 } }
     testBuildType = "release"
     defaultConfig {
-        applicationId = "dev.flutterlauncher.runner"
+        applicationId = "dev.atelier.runner"
         minSdk = 26
         targetSdk = 37
-        testInstrumentationRunner = "dev.flutterlauncher.runner.checks.VmTransportProbe"
+        testInstrumentationRunner = "dev.atelier.runner.checks.VmTransportProbe"
         versionCode = local.getProperty("flutter.versionCode", "1").toInt()
         versionName = local.getProperty("flutter.versionName", "1.0")
     }
@@ -56,10 +56,10 @@ val generateExperimentSlots = tasks.register("generateExperimentSlots") {
     outputs.dir(slotsDir)
     doLast {
         val dir = slotsDir.get().asFile
-        val java = dir.resolve("java/dev/flutterlauncher/runner/ExperimentSlots.java")
+        val java = dir.resolve("java/dev/atelier/runner/ExperimentSlots.java")
         java.parentFile.mkdirs()
         java.writeText(buildString {
-            appendLine("package dev.flutterlauncher.runner;")
+            appendLine("package dev.atelier.runner;")
             appendLine("public final class ExperimentSlots {")
             appendLine("  public static final int COUNT = $experimentSlots;")
             for (i in 0 until experimentSlots) appendLine("  public static final class Slot$i extends ExperimentRenderer {}")
@@ -68,7 +68,7 @@ val generateExperimentSlots = tasks.register("generateExperimentSlots") {
         dir.resolve("AndroidManifest.xml").writeText(buildString {
             appendLine("""<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application>""")
             for (i in 0 until experimentSlots) {
-                val component = "dev.flutterlauncher.runner.ExperimentSlots\$Slot$i"
+                val component = "dev.atelier.runner.ExperimentSlots\$Slot$i"
                 appendLine("""<service android:name="$component" android:process=":experiment$i" android:exported="false"/>""")
             }
             appendLine("</application></manifest>")

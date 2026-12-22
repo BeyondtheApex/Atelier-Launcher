@@ -83,7 +83,7 @@ impl ApplicationHandler<Event> for Tray {
                 }
             }
             Ok(TrayIconBuilder::new()
-                .with_tooltip("Launcher Link")
+                .with_tooltip("Atelier Link")
                 .with_icon(Icon::from_rgba(rgba, 32, 32)?)
                 .build()?)
         })();

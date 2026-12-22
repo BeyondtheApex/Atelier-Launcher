@@ -5,8 +5,8 @@ import android.content.pm.PackageManager
 import android.os.Process
 
 object RunnerPeer {
-    const val HOME = "dev.flutterlauncher.home"
-    const val RUNNER = "dev.flutterlauncher.runner"
+    const val HOME = "dev.atelier.launcher"
+    const val RUNNER = "dev.atelier.runner"
     const val MANAGER_ENTRY = "$RUNNER.managerEntry"
     const val SERVICE = "$RUNNER.RunnerService"
 

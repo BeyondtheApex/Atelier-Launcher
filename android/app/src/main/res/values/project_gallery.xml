@@ -17,8 +17,8 @@
     <string name="gallery_broken">Image unavailable</string>
     <string name="gallery_no_home">This project provides a wallpaper only.</string>
     <string name="manager_tile_add">Add Quick Settings tile</string>
-    <string name="manager_tile_ready">Tap Desktop Manager in Quick Settings to open projects.</string>
-    <string name="manager_tile_manual">Edit Quick Settings and drag Desktop Manager into the active area.</string>
+    <string name="manager_tile_ready">Tap Atelier Studio in Quick Settings to open projects.</string>
+    <string name="manager_tile_manual">Edit Quick Settings and drag Atelier Studio into the active area.</string>
     <string name="desktop_setup_title">Home and wallpaper</string>
     <string name="desktop_setup_note">Use the system pickers to select this app for Home and live wallpaper, or continue for now.</string>
     <string name="desktop_setup_wallpaper">Choose live wallpaper</string>

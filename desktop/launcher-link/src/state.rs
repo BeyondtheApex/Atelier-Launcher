@@ -522,7 +522,7 @@ impl State {
                 .context("Missing workspace lease")?;
             let epoch = result["result"]["workspaceEpoch"]
                 .as_str()
-                .context("Update Launcher Link on the phone")?;
+                .context("Update Atelier Link on the phone")?;
             ensure!(
                 result["result"]["project"] == project,
                 "Phone returned a different project"

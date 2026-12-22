@@ -1,5 +1,5 @@
 <resources>
-    <string name="workspace_brand">Launcher Studio</string>
+    <string name="workspace_brand">Atelier Studio</string>
     <string name="workspace_workbench">Workbench</string>
     <string name="workspace_workspace">Workspace</string>
     <string name="workspace_local">Local workspace</string>

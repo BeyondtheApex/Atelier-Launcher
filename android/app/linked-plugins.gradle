@@ -136,10 +136,10 @@ if (runner) {
                         fields.collect { JsonOutput.toJson(it) }.join(', ') + ')'
                 }
             }
-            def out = portableIndex.get().file('dev/flutterlauncher/home/BundledAndroidPlugins.kt').asFile
+            def out = portableIndex.get().file('dev/atelier/launcher/BundledAndroidPlugins.kt').asFile
             seedPlugins.get().asFile.text = JsonOutput.toJson(registrants)
             out.parentFile.mkdirs()
-            out.setText('package dev.flutterlauncher.home\n\ninternal val bundledAndroidPlugins = mapOf(\n' +
+            out.setText('package dev.atelier.launcher\n\ninternal val bundledAndroidPlugins = mapOf(\n' +
                 rows.sort().join(',\n') + '\n)\n', 'UTF-8')
         }
     }
@@ -163,14 +163,14 @@ if (runner) {
         inputs.file(registry)
         outputs.dir(source)
         doLast {
-            def output = source.get().file('dev/flutterlauncher/runner/RunnerPlugins.kt').asFile
+            def output = source.get().file('dev/atelier/runner/RunnerPlugins.kt').asFile
             output.parentFile.mkdirs()
             def registrations = types.collect { '    engine.plugins.add(' + it + '())' }.join('\n')
             def display = plugins.find { it.adapter == 'LinkedDisplayMode' }
             def methods = display?.methods?.collect { method, operation ->
                 JsonOutput.toJson(operation) + ' to ' + JsonOutput.toJson(method)
             } ?: []
-            output.setText('package dev.flutterlauncher.runner\n\n' +
+            output.setText('package dev.atelier.runner\n\n' +
                 'import io.flutter.embedding.engine.FlutterEngine\n\n' +
                 'internal val displayMethods = mapOf<String, String>(' + methods.join(', ') + ')\n\n' +
                 'internal fun registerRunnerPlugins(engine: FlutterEngine) {\n' +
@@ -202,9 +202,9 @@ def emit = tasks.register('generateLinkedPlugins') {
             def methods = p.methods.collect { k, v -> "Map.entry(${quote(k)}, ${quote(v)})" }.join(', ')
             "new LinkedPlugins.Spec(${fields.join(', ')}, List.of($permissions), Map.ofEntries($methods), ${p.adapter}::new)"
         }
-        def file = source.get().file('dev/flutterlauncher/home/GeneratedLinkedPlugins.java').asFile
+        def file = source.get().file('dev/atelier/launcher/GeneratedLinkedPlugins.java').asFile
         file.parentFile.mkdirs()
-        file.setText("""package dev.flutterlauncher.home;
+        file.setText("""package dev.atelier.launcher;
 import java.util.List;
 import java.util.Map;
 final class GeneratedLinkedPlugins {

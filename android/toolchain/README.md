@@ -1,6 +1,6 @@
 # 设备编译输入
 
-宿主的 Flutter SDK 与编译器绑定在引擎提交 `4d35714800b9266b6693a58e1225ecd7e9e45ed7`。APK 构建时从同一个 SDK 取得两种 ABI 的 Debug 引擎，平时打开桌面只加载 Release 引擎。更换 Flutter 版本时需成套更新前端、patched SDK、目标生成器和引擎。工具链的 APK 组装规则见[编译器构建脚本](../app/compiler-tools.gradle)。
+宿主的 Flutter SDK 与编译器绑定在引擎提交 `4d35714800b9266b6693a58e1225ecd7e9e45ed7`。APK 构建时使用与该修订匹配的两种 ABI 的定制预览引擎，平时打开桌面只加载 Release 引擎。更换 Flutter 版本时需成套更新前端、patched SDK、目标生成器和引擎。工具链的 APK 组装规则见[编译器构建脚本](../app/compiler-tools.gradle)。
 
 - Android arm64 的原生 QEMU 依赖、Linux x64 前端和 patched SDK来自[运行时输入](runtime/)。编译器不会下载运行依赖。
 - 模拟器使用 Android x86_64 版 QEMU 执行同一前端。预打包的库来自 Termux，锁文件记录每个 Debian 包的版本、原始下载地址、SHA-256 和 ELF 成员到 APK 库名的映射。[输入锁文件](qemu-x64.lock.json)
@@ -12,7 +12,7 @@
 
 ## 准备预览引擎和 ARM64 快照
 
-使用与宿主引擎和 Dart SDK 修订匹配的预览引擎。在 `build/dual-apk/preview-engines/` 中准备 `arm64-v8a` 和 `x86_64` 子目录。每个目录都需要 `libflutter_preview.so` 和 `build.json`。也可以用 Gradle 属性 `-PpreviewEngineDir=<绝对路径>` 指向两个子目录的父目录。
+使用与宿主引擎和 Dart SDK 修订匹配的预览引擎。仓库的 [preview-engines](preview-engines/) 已包含 `arm64-v8a` 和 `x86_64` 版本。对应补丁见 [vm-service-unix.patch](vm-service-unix.patch)。每个目录都需要 `libflutter_preview.so` 和 `build.json`。也可以用 Gradle 属性 `-PpreviewEngineDir=<绝对路径>` 指向两个子目录的父目录。
 
 ARM64 的 JIT 和 AOT 前端共用 Android 原生 `dartaotruntime` 和 `frontend_server_aot.dart.snapshot`。它们来自 Termux 的 `dart_3.14.0_aarch64.deb`，包的 SHA-256 为 `73c3f3dd2363674efbb265e4e187803391f5444b5399bb75ea9c7d1caa5cba47`，SDK 修订为 `fa8c1270c374c1346931583a17c3b7f278d3822d`。Gradle 核验 `android-arm64-frontend.zip`，将两个 ELF 安装到运行器的原生库目录，并将 SDK 许可证打入 APK。离线 Pub 和翻译生成器仍沿用各自的工具链。[上游构建记录](https://github.com/termux/termux-packages/actions/runs/43026949065)
 
@@ -45,7 +45,7 @@ ARM64 AOT 快照使用原生 `android-arm64-snapshot.zip`，应用启动时不�
 
 ## 传感器订阅
 
-[launcher_sdk 0.1.14](../../packages/launcher_sdk/SCENE_RUNTIME.md) 提供 `LauncherSensors.list()`、`watch(type, hz: ...)` 和显式的 `subscribe(type, hz: ...)`。壳声明 `sensors.subscribe` 即可使用实时流，声明 `sensors.list` 可查询设备。需要分页读取的工具另声明 `sensors.events`。订阅对象的 `read(after:, limit:)` 返回最新状态、样本列表、下次游标和本次已错过的条数。`close()` 释放句柄。同一引擎最多打开 32 个通用订阅，每个保留最近 64 个样本。原有壳的 `sensors.accelerometer` 三轴流继续可用。[Dart SDK](../../packages/launcher_sdk/lib/src/sensors.dart) · [宿主](../app/src/main/kotlin/dev/flutterlauncher/home/MotionSensors.kt)
+[launcher_sdk 0.1.14](../../packages/launcher_sdk/SCENE_RUNTIME.md) 提供 `LauncherSensors.list()`、`watch(type, hz: ...)` 和显式的 `subscribe(type, hz: ...)`。壳声明 `sensors.subscribe` 即可使用实时流，声明 `sensors.list` 可查询设备。需要分页读取的工具另声明 `sensors.events`。订阅对象的 `read(after:, limit:)` 返回最新状态、样本列表、下次游标和本次已错过的条数。`close()` 释放句柄。同一引擎最多打开 32 个通用订阅，每个保留最近 64 个样本。原有壳的 `sensors.accelerometer` 三轴流继续可用。[Dart SDK](../../packages/launcher_sdk/lib/src/sensors.dart) · [宿主](../app/src/main/kotlin/dev/atelier/launcher/MotionSensors.kt)
 
 采样使用对应类型的系统默认传感器。目录中可查看各硬件的最短／最长周期、报告模式、分辨率、最大量程、额定功耗和是否默认。通用接口开放运动、方向、光照、温湿度、气压及距离类型；设备列出的其他类型可查看支持状态。连续模式按客户端目标频率分发，同类型的硬件监听采用可见客户端中最快的周期。按变化报告的类型在短时间内多次变化时给慢客户端保留最终值。返回的 `periodUs` 是协商周期，可用单调时间戳 `timestampNs` 测量实际间隔。Activity 暂停移除本端需求，所有端都暂停时注销，此时显式句柄仍可查询 `paused` 状态。
 

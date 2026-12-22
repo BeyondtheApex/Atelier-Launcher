@@ -43,8 +43,8 @@ tasks.register('androidSourceInventory') {
                         if (thirdParty || src == linked) {
                             category = test ? 'third-party-test' : 'third-party'
                         } else if (src == new File(p.layout.buildDirectory.get().asFile,
-                                'generated/runner-plugins/dev/flutterlauncher/runner/RunnerPlugins.kt').canonicalFile || src == registrant || src == new File(p.layout.buildDirectory.get().asFile,
-                                'generated/linked-java/dev/flutterlauncher/home/GeneratedLinkedPlugins.java').canonicalFile) {
+                                'generated/runner-plugins/dev/atelier/runner/RunnerPlugins.kt').canonicalFile || src == registrant || src == new File(p.layout.buildDirectory.get().asFile,
+                                'generated/linked-java/dev/atelier/launcher/GeneratedLinkedPlugins.java').canonicalFile) {
                             category = 'generated'
                         }
                         if (src == linked && src.bytes.digest('SHA-256') != '936550a52446c779f8fb9f88835f52ede3906c1e9cfaad8a1888615e84105ba9')
