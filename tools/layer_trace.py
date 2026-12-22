@@ -42,10 +42,52 @@ def render_threads(trace):
         WHERE (p.name LIKE 'dev.atelier.launcher:%wallpaper'
                OR p.name = 'dev.atelier.launcher:desktop')
           AND (s.name LIKE 'dequeueBuffer - SurfaceTexture-%'
+               OR s.name LIKE 'dequeueBuffer - %SurfaceView%atelier.launcher%HomeActivity%'
                OR s.name LIKE 'dequeueBuffer - Wallpaper%')
         GROUP BY p.pid, t.tid, s.name ORDER BY p.pid, t.tid, s.name
     """):
         print(f'pid {row.pid} tid {row.tid}  {row.surface}  {row.frames} dequeues')
+
+
+def home_frames(trace):
+    # Some vendors omit the Flutter SurfaceView from app FrameTimeline.
+    # Match its content updates to display tokens, excluding the parent
+    # window (which can redraw independently for the native overlay).
+    frames = list(trace.query("""
+        SELECT DISTINCT d.ts AS ts, d.ts + d.dur AS presented
+        FROM slice s JOIN ancestor_slice(s.id) a
+        JOIN actual_frame_timeline_slice d
+          ON d.display_frame_token = CAST(substr(a.name, 11) AS INT)
+        WHERE s.name LIKE 'layerDirty: %SurfaceView%atelier.launcher%HomeActivity%Content%'
+          AND a.name GLOB 'composite [0-9]*'
+          AND d.layer_name IS NULL AND d.dur > 0
+          AND d.present_type != 'Dropped Frame'
+    """))
+    if frames:
+        return frames
+    # Otherwise prefer SurfaceView app frames, keeping support for older
+    # TextureView recordings where HomeActivity itself contains the scene.
+    surface = list(trace.query("""
+        SELECT 1 FROM slice
+        WHERE name LIKE 'dequeueBuffer - %SurfaceView%atelier.launcher%HomeActivity%'
+        UNION ALL
+        SELECT 1 FROM actual_frame_timeline_slice
+        WHERE layer_name LIKE '%SurfaceView%atelier.launcher%HomeActivity%'
+        LIMIT 1
+    """))
+    layer = '%SurfaceView%' if surface else '%'
+    frames = list(trace.query(f"""
+        SELECT a.ts AS ts, d.ts + d.dur AS presented
+        FROM actual_frame_timeline_slice a
+        JOIN actual_frame_timeline_slice d
+          ON d.display_frame_token = a.display_frame_token
+        WHERE d.layer_name IS NULL AND d.dur > 0
+          AND a.layer_name LIKE '{layer}atelier.launcher%HomeActivity%'
+          AND a.present_type != 'Dropped Frame'
+    """))
+    if not frames:
+        raise ValueError('No Home display frames. Check gfx and FrameTimeline tracing.')
+    return frames
 
 
 def load(trace, gaps, startup_ms=0):
@@ -54,15 +96,7 @@ def load(trace, gaps, startup_ms=0):
         raise ValueError('No complete HomeActivity drags. Check input tracing.')
     print(f'{len(windows)} drags, {sum(w[2] for w in windows)} MOVE events')
     # One display frame can present several transactions. Collapse by timestamp.
-    screen = list(trace.query("""
-        SELECT a.ts AS ts, d.ts + d.dur AS presented
-        FROM actual_frame_timeline_slice a
-        JOIN actual_frame_timeline_slice d
-          ON d.display_frame_token = a.display_frame_token
-        WHERE d.layer_name IS NULL AND d.dur > 0
-          AND a.layer_name LIKE '%atelier.launcher%HomeActivity%'
-          AND a.present_type != 'Dropped Frame'
-    """))
+    screen = home_frames(trace)
     wallpaper = list(trace.query("""
         SELECT s.ts AS ts FROM slice s
         JOIN thread_track tt ON tt.id = s.track_id
@@ -105,12 +139,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('traces', type=Path, nargs='+')
     parser.add_argument('--threads', action='store_true',
-                        help='Only list SurfaceTexture and wallpaper queue threads')
+                        help='Only list desktop and wallpaper queue threads')
+    parser.add_argument('--refresh-hz', type=int,
+                        help='Also count gaps longer than 1.5 actual refresh periods')
     parser.add_argument('--startup-ms', type=int, default=0,
                         help='Also summarize frames starting within N ms of DOWN')
     args = parser.parse_args()
     if args.startup_ms < 0:
         parser.error('--startup-ms must be non-negative')
+    if args.refresh_hz is not None and args.refresh_hz <= 0:
+        parser.error('--refresh-hz must be positive')
     gaps = defaultdict(list)
     for path in args.traces:
         print(path)
@@ -122,9 +160,13 @@ def main():
     for (phase, label), values in gaps.items():
         n = len(values)
         p95 = sorted(values)[ceil(.95 * n) - 1]
+        pacing = ''
+        if args.refresh_hz:
+            limit = 1500 / args.refresh_hz
+            pacing = f'  >{limit:.2f} ms at {args.refresh_hz} Hz {sum(x > limit for x in values)}/{n}'
         print(f'{phase} {label}  {1000 * n / sum(values):.1f} fps  '
               f'P95 {p95:.2f} ms  >12.5 ms {sum(x > 12.5 for x in values)}/{n}  '
-              f'>24 ms {sum(x > 24 for x in values)}/{n}')
+              f'>24 ms {sum(x > 24 for x in values)}/{n}{pacing}')
 
 
 if __name__ == '__main__':

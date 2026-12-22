@@ -18,6 +18,8 @@ import android.view.WindowManager
 import android.widget.Toast
 import io.flutter.embedding.android.FlutterFragment
 import io.flutter.embedding.android.FlutterFragmentActivity
+import io.flutter.embedding.android.FlutterSurfaceView
+import io.flutter.embedding.android.RenderMode
 import io.flutter.embedding.android.TransparencyMode
 import io.flutter.embedding.engine.renderer.FlutterUiDisplayListener
 import io.flutter.embedding.android.FlutterActivityLaunchConfigs.BackgroundMode
@@ -187,18 +189,30 @@ class HomeActivity : FlutterFragmentActivity(), FlutterUiDisplayListener {
     fun projectId() = requireNotNull(boot).project()
     fun allows(operation: String) = capabilities.allows(operation)
 
-    override fun createFlutterFragment(): FlutterFragment = FlutterFragment.withNewEngine()
-        .dartEntrypoint(requireNotNull(boot).let {
-            if (it.project() == ProfileStore.BUILTIN) "main"
-            else OutputTargets.build(FormalBuilds.directory(this, it.project(), it.build())).getString(OutputTargets.HOME)
-        })
-        .flutterEngineFlags(desktopEngineFlags())
-        .renderMode(renderMode)
-        .transparencyMode(TransparencyMode.transparent)
-        .shouldAttachEngineToActivity(true)
-        .shouldAutomaticallyHandleOnBackPressed(true)
-        .handleDeeplinking(shouldHandleDeeplinking())
-        .build()
+    class DesktopFragment : FlutterFragment() {
+        override fun onFlutterSurfaceViewCreated(flutterSurfaceView: FlutterSurfaceView) {
+            // Retain the transparent pixel format for live wallpaper, but let the
+            // activity draw its native controls (including FloatingDock) above Flutter.
+            flutterSurfaceView.setZOrderOnTop(false)
+        }
+    }
+
+    override fun getRenderMode() = RenderMode.surface
+
+    override fun createFlutterFragment(): FlutterFragment =
+        FlutterFragment.NewEngineFragmentBuilder(DesktopFragment::class.java)
+            .dartEntrypoint(requireNotNull(boot).let {
+                if (it.project() == ProfileStore.BUILTIN) "main"
+                else OutputTargets.build(FormalBuilds.directory(this, it.project(), it.build())).getString(OutputTargets.HOME)
+            })
+            .flutterEngineFlags(desktopEngineFlags())
+            .renderMode(renderMode)
+            .transparencyMode(TransparencyMode.transparent)
+            .shouldDelayFirstAndroidViewDraw(true)
+            .shouldAttachEngineToActivity(true)
+            .shouldAutomaticallyHandleOnBackPressed(true)
+            .handleDeeplinking(shouldHandleDeeplinking())
+            .build()
 
     private fun desktopEngineFlags(): List<String> {
         val version = boot ?: return emptyList()
