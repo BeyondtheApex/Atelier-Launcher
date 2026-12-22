@@ -13,7 +13,7 @@ internal data class ProjectPreview(val jit: Boolean, val slot: String, val statu
 internal data class ProjectItem(val id: String, val name: String, val source: ShellProjects.Project?, val profiles: Int, val files: Long,
     val jit: Boolean, val builds: List<ProjectCompiler.Build>, val previews: List<ProjectPreview>, val declarations: Int?,
     val published: DesktopDeployment.Version? = null, val targets: Set<String> = emptySet(), val repository: Boolean = false,
-    val themeName: String? = source?.themeName) {
+    val commonName: String? = null, val themeName: String? = source?.themeName) {
     val title get() = themeName ?: name
     val subtitle get() = name.takeIf { it != title }
 }
@@ -47,7 +47,7 @@ internal class ProjectsState(private val app: Application) : AndroidViewModel(ap
                 val result = withContext(Dispatchers.IO) {
                     if (!initialized) {
                         ProjectRemoval.recover(app)
-                        ProjectBackups(app).recover()
+                        CommonProfiles.ensureForHome(app)
                         initialized = true
                     }
                     var problem: Int? = null
@@ -80,6 +80,9 @@ internal class ProjectsState(private val app: Application) : AndroidViewModel(ap
         ProfileStore(app).use { profiles ->
             val db = profiles.readableDatabase
             val current = DesktopDeployment.active(db)
+            if (selected != null && (selected == ProfileStore.BUILTIN || records.any { it.id() == selected }))
+                CommonProfiles.ensure(profiles, selected)
+            val common = CommonProfiles.list(db).associate { it.id to it.name }
             val previous = DesktopDeployment.get(db, "previous")
             for (record in listOf(null) + records) {
                 val id = record?.id() ?: ProfileStore.BUILTIN
@@ -97,11 +100,11 @@ internal class ProjectsState(private val app: Application) : AndroidViewModel(ap
                 val previews = if (record == null || id != selected) emptyList() else listOf(true, false).flatMap { jit ->
                     PreviewTask.matching(app, jit, id).map { preview(it, jit) }
                 }
-                val targets = if (record == null || id != selected) emptySet() else runCatching {
+                val targets = if (record == null) setOf(OutputTargets.HOME, OutputTargets.PAPER) else runCatching {
                     PreviewLayers.targets(app, id, null).keys().asSequence().toSet()
                 }.getOrDefault(emptySet())
                 items += ProjectItem(id, name, record, count, files, record != null && mode.getBoolean(id, true), builds, previews, caps,
-                    targets = targets, repository = record != null && ProjectGit(app, id).exists,
+                    targets = targets, commonName = common[CommonProfiles.find(db, id)], repository = record != null && ProjectGit(app, id).exists,
                     themeName = if (record == null) app.getString(R.string.folio_wallpaper) else record.themeName)
             }
             for (version in listOfNotNull(current, previous)) {

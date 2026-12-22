@@ -102,7 +102,7 @@ internal object DatabaseCatalog {
     }
 
     fun shared(db: SQLiteDatabase, file: String) = exists(db, "SELECT (SELECT COUNT(*) FROM db_refs WHERE file=?)>1 OR " +
-        "EXISTS(SELECT 1 FROM preview_db_base WHERE file=?) OR EXISTS(SELECT 1 FROM db_backup_pins WHERE file=?)", file, file, file)
+        "EXISTS(SELECT 1 FROM preview_db_base WHERE file=?)", file, file)
 
     private fun exists(db: SQLiteDatabase, sql: String, vararg args: String) = DatabaseUtils.longForQuery(db, sql, args) != 0L
 
@@ -113,7 +113,6 @@ internal object DatabaseCatalog {
     }
 
     @JvmStatic @Throws(IOException::class) fun collect(store: ProfileStore): Long {
-        BackupDatabases.collectAbandoned(store)
         val db = store.writableDatabase
         val stages = db.rawQuery("SELECT file,profile FROM db_staging", null).use { rows ->
             buildMap { while (rows.moveToNext()) put(rows.getString(0), rows.getString(1)) }
@@ -130,8 +129,7 @@ internal object DatabaseCatalog {
         }
 
         val unreferenced = "NOT EXISTS(SELECT 1 FROM db_refs r WHERE r.file=db_files.file) AND " +
-            "NOT EXISTS(SELECT 1 FROM preview_db_base b WHERE b.file=db_files.file) AND " +
-            "NOT EXISTS(SELECT 1 FROM db_backup_pins p WHERE p.file=db_files.file)"
+            "NOT EXISTS(SELECT 1 FROM preview_db_base b WHERE b.file=db_files.file)"
         val files = db.rawQuery("SELECT file FROM db_files WHERE $unreferenced", null).use { rows ->
             buildList { while (rows.moveToNext()) add(rows.getString(0)) }
         }

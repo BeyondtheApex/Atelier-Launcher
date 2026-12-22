@@ -2,9 +2,7 @@ package dev.atelier.launcher
 
 import android.content.Intent
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -23,10 +21,10 @@ class AppearanceActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val shell = WorkspaceWindow(this) {
             AppearanceScreen(
+                colorFirst = intent.getBooleanExtra("colors", false),
                 fonts = { startActivity(Intent(this, FontManagerActivity::class.java)) },
+                papers = { startActivity(Intent(this, PaperLibraryActivity::class.java)) },
                 icons = { openActive { IconManagerActivity.intent(this, it.project(), it.profile()) } },
-                wallpaper = ::openWallpaper,
-                display = { startActivity(Intent(Settings.ACTION_DISPLAY_SETTINGS)) }
             )
         }
         shell.subtitle(R.string.workspace_appearance_intro)
@@ -37,31 +35,21 @@ class AppearanceActivity : ComponentActivity() {
         val active = ProfileStore(this).use { DesktopDeployment.active(it.readableDatabase) }
         startActivity(destination(active))
     }
-
-    private fun openWallpaper() {
-        val origin = intent.getBundleExtra(WallpaperFrame.ORIGIN)
-        val scope = ProfileStore(this).use { ShellOrigin.read(this, it) }
-        startActivity(WallpaperActivity.intent(this, scope.project, scope.profile, "settings")
-            .putExtra(WallpaperFrame.ORIGIN, origin))
-    }
 }
 
 @Composable
-private fun AppearanceScreen(fonts: () -> Unit, icons: () -> Unit, wallpaper: () -> Unit, display: () -> Unit) {
+private fun AppearanceScreen(colorFirst: Boolean, fonts: () -> Unit, icons: () -> Unit, papers: () -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val canSync = android.os.Build.VERSION.SDK_INT >= 31
+        if (colorFirst && canSync) WorkspaceSection(R.string.studio_color_mode) { ColorPermission() }
         WorkspaceSection(R.string.workspace_assets) {
+            WorkspaceRow(R.drawable.studio_brush, "壁纸管理", "本地图片和动态壁纸", papers)
+            HorizontalDivider()
             WorkspaceRow(R.drawable.studio_type, stringResource(R.string.font_manager), stringResource(R.string.workspace_font_note), fonts)
             HorizontalDivider()
-            WorkspaceRow(R.drawable.studio_grid, stringResource(R.string.icons_manager), stringResource(R.string.workspace_wall_note), icons)
-            HorizontalDivider()
-            WorkspaceRow(R.drawable.studio_brush, stringResource(R.string.ui_wallpaper), stringResource(R.string.workspace_wall_note), wallpaper)
+            WorkspaceRow(R.drawable.studio_grid, stringResource(R.string.icons_manager), "管理图标集和图标包", icons)
         }
-        WorkspaceSection(R.string.studio_color_mode) {
-            val mode = if (isSystemInDarkTheme()) R.string.studio_system_dark else R.string.studio_system_light
-            WorkspaceRow(R.drawable.studio_sliders, stringResource(mode), "", display)
-            HorizontalDivider()
-            ColorPermission()
-        }
+        if (!colorFirst && canSync) WorkspaceSection(R.string.studio_color_mode) { ColorPermission() }
         Spacer(Modifier.height(56.dp))
     }
 }

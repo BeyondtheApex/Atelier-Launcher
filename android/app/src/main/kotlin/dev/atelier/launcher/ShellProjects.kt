@@ -32,7 +32,7 @@ internal class ShellProjects(context: Context) {
     private fun review(id: String) = root.resolve(".review-" + UUID.fromString(id))
 
     fun list(): List<Project> = root.toFile().listFiles().orEmpty().mapNotNull { entry ->
-        if (entry.name.startsWith('.') || !entry.isDirectory || ProjectBackups.pending(app, entry.name)) return@mapNotNull null
+        if (entry.name.startsWith('.') || !entry.isDirectory) return@mapNotNull null
         try {
             storedRecord(entry)
         } catch (error: Exception) {
@@ -44,7 +44,7 @@ internal class ShellProjects(context: Context) {
     fun damagedProjects(readable: List<Project>): List<String> {
         val known = readable.map { it.id() }.toSet()
         return root.toFile().listFiles().orEmpty().filter { entry ->
-            entry.isDirectory && entry.name !in known && !ProjectBackups.pending(app, entry.name) &&
+            entry.isDirectory && entry.name !in known &&
                 runCatching { UUID.fromString(entry.name).toString() }.getOrNull() == entry.name
         }.map { it.name }
     }
@@ -146,6 +146,12 @@ internal class ShellProjects(context: Context) {
     fun commitReview(id: String, approved: ShellCapabilities? = null, copyFrom: String? = null): Project {
         if (installed(id)) return get(id)
         val staged = review(id)
+        val manifestPath = staged.resolve("launcher.json")
+        val manifest = OfflinePub.json(manifestPath)
+        if (manifest.optString("dataSchemaId").isBlank()) {
+            manifest.put("dataSchemaId", UUID.randomUUID().toString())
+            Files.write(manifestPath, manifest.toString(2).toByteArray())
+        }
         val project = inspect(staged.toFile())
         if (approved != null && project.capabilities(ProjectCompiler.packageConfig(project)).scope() != approved.scope())
             throw IOException("暂存项目的能力已变化，请重新检查")

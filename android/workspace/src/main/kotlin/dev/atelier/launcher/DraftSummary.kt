@@ -9,6 +9,7 @@ import org.json.JSONObject
 object DraftSummary {
     fun describe(root: Path): JSONObject {
         val manifest = WorkspaceManifest.read(root)
+        val source = JSONObject(String(Files.readAllBytes(root.resolve("launcher.json")), Charsets.UTF_8))
         var bytes = 0L
         var files = 0L
         val lib = root.resolve("lib")
@@ -25,6 +26,9 @@ object DraftSummary {
         }
         return JSONObject().put("name", manifest.name).put("entry", manifest.entry).put("targets", manifest.targets)
             .put(WorkspaceManifest.DATA_FORMAT, manifest.dataFormat).put("files", files).put("bytes", bytes)
+            .put("allowOtherWallpapers", source.optBoolean("allowOtherWallpapers", true))
+            .put("standaloneWallpaper", source.optBoolean("standaloneWallpaper", true))
+            .putOpt("dataSchemaId", source.optString("dataSchemaId").takeIf { it.isNotBlank() })
             .put("packages", packages).putOpt("themeName", manifest.themeName)
     }
 }

@@ -19,7 +19,7 @@ internal object WallpaperDeployment {
         db.delete("deployment", "slot=?", arrayOf(slot))
     }
 
-    private fun valid(c: Context, db: SQLiteDatabase, v: DesktopDeployment.Version): Boolean {
+    fun valid(c: Context, db: SQLiteDatabase, v: DesktopDeployment.Version): Boolean {
         val dir = FormalBuilds.directory(c, v.project(), v.build())
         return ProfileStore.requireLive(db, v.profile()) == v.project() && BuildManifest.compatible(dir) && FormalBuilds.reviewed(db, dir) &&
             OutputTargets.build(dir).has(OutputTargets.PAPER) &&
@@ -52,7 +52,7 @@ internal object WallpaperDeployment {
         try { body(db).also { db.setTransactionSuccessful() } } finally { db.endTransaction() }
     }
 
-    fun review(activity: ComponentActivity, project: String, build: String) {
+    fun review(activity: ComponentActivity, project: String, build: String, owner: String? = null, saved: () -> Unit = {}) {
         activity.lifecycleScope.launch {
             try {
                 val dir = FormalBuilds.directory(activity, project, build)
@@ -69,15 +69,9 @@ internal object WallpaperDeployment {
                         CapabilityReviewDialog.reviewCapabilities(activity, project, build, caps, {
                             transaction(activity) { db ->
                                 check(FormalBuilds.recordReview(db, project, build, digest))
-                                val prior = listOfNotNull(DesktopDeployment.get(db, ACTIVE), DesktopDeployment.get(db, PREVIOUS))
-                                    .firstOrNull { it.project() == project }
-                                val profile = prior?.profile() ?: "wallpaper-$project"
-                                db.execSQL("INSERT OR IGNORE INTO profiles(id,project,name) VALUES(?,?,?)", arrayOf(
-                                    profile, project, ShellProjects(activity).get(project).name() + " · " + activity.getString(R.string.tab_wallpaper)))
-                                DesktopDeployment.put(db, NEXT, DesktopDeployment.Version(profile, project, build))
                             }
-                            activity.sendBroadcast(Intent(CHANGED).setPackage(activity.packageName))
-                            open(activity)
+                            PaperPolicy.select(activity, owner, project, build)
+                            saved()
                         }, Runnable {})
                     }, {}))
             } catch (e: Exception) {

@@ -119,10 +119,10 @@ internal fun ProjectGallery(
                     .padding(horizontal = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                            Text(current.title, style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(current.title, Modifier.basicMarquee(iterations = Int.MAX_VALUE), style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold, maxLines = 1)
                             current.subtitle?.let {
-                                Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                                Text(it, Modifier.basicMarquee(iterations = Int.MAX_VALUE), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
@@ -133,11 +133,10 @@ internal fun ProjectGallery(
                     Spacer(Modifier.padding(vertical = if (compact) 4.dp else 9.dp)
                         .width(36.dp).height(4.dp).background(colors.primary, CircleShape))
                     ProjectBadges(current, data.current.project() == current.id, refresh)
-                    if (!compact) Text(when {
-                        current.published != null -> stringResource(R.string.formal_saved_build, current.published.build().take(8))
-                        current.source == null -> stringResource(R.string.studio_builtin_summary, current.profiles)
-                        else -> stringResource(R.string.studio_project_summary, current.files, current.profiles)
-                    }, Modifier.padding(top = 5.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    val label = current.commonName ?: "未绑定"
+                    Text("Profile · $label" + if (current.id == ProfileStore.BUILTIN) "  ·  内置项目" else "",
+                        Modifier.padding(top = 5.dp).basicMarquee(iterations = Int.MAX_VALUE),
+                        maxLines = 1, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 62.dp).height(if (compact) 60.dp else 72.dp),
@@ -175,14 +174,7 @@ internal fun ProjectGallery(
 
 @Composable
 private fun ProjectBadges(item: ProjectItem, active: Boolean, refresh: Int) {
-    val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
-    val git by produceState("", item.id, item.repository, refresh) {
-        value = ""
-        if (item.repository) value = withContext(Dispatchers.IO) {
-            try { ProjectGit(context, item.id).summary() } catch (_: Exception) { "" }
-        }
-    }
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
         @Composable fun badge(title: String, icon: Int? = null, highlighted: Boolean = false) {
@@ -195,8 +187,7 @@ private fun ProjectBadges(item: ProjectItem, active: Boolean, refresh: Int) {
             }
         }
         if (active) badge(stringResource(R.string.workspace_active), R.drawable.studio_phone, true)
-        badge(if (item.jit) "JIT" else "AOT")
-        if (item.repository) badge(git.ifBlank { stringResource(R.string.git_repo) }, R.drawable.studio_git)
-        else if (item.source != null) badge(stringResource(R.string.git_local), R.drawable.studio_layers)
+        if (OutputTargets.HOME in item.targets || item.published != null) badge("Launcher")
+        if (OutputTargets.PAPER in item.targets) badge(stringResource(R.string.tab_wallpaper))
     }
 }

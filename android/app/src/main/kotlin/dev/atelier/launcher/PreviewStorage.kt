@@ -83,7 +83,7 @@ internal class PreviewStorage(
         if (call.method == "storage.usage") {
             val instance = StorageCalls.instance(call)
             return mapOf("assetBytes" to if (instance in sampleAssets) sampleBytes.size else 0,
-                "wallpaperBytes" to 0L, "backupBytes" to 0L, "databaseBytes" to 0L,
+                "wallpaperBytes" to 0L, "configBytes" to 0L, "databaseBytes" to 0L,
                 "sourceBytes" to 0L, "buildBytes" to 0L, "cacheBytes" to 0L)
         }
         if (call.method in exports) return mapOf("uri" to "preview-export://sample/${call.method}")
@@ -209,7 +209,7 @@ internal class PreviewStorage(
 
     companion object {
         val profileOperations = setOf("profiles.list", "profiles.create", "profiles.clone", "profiles.select",
-            "profiles.remove", "backups.list", "backups.create", "backups.restore")
+            "profiles.remove")
         val projectOperations = setOf("projects.list", "projects.describe", "projects.inspectArchive", "projects.import",
             "projects.replace", "projects.create", "projects.clone", "projects.remove", "packages.import")
         val exports = setOf("projects.export", "workspace.export", "logs.export")

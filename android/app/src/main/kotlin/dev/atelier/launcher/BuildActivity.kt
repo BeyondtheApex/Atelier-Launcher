@@ -174,7 +174,7 @@ class BuildActivity : ComponentActivity() {
                                     if (targets.has(OutputTargets.HOME)) OutlinedButton(onClick = { select(true) }, enabled = !dispatching) {
                                         Text(stringResource(R.string.ui_set_as_startup_desktop))
                                     }
-                                    if (targets.has(OutputTargets.PAPER)) OutlinedButton(onClick = {
+                                    if (targets.has(OutputTargets.PAPER) && PaperPolicy.standalone(this@BuildActivity, project)) OutlinedButton(onClick = {
                                         WallpaperDeployment.review(this@BuildActivity, project, state.artifact)
                                     }, enabled = !dispatching) { Text(stringResource(R.string.publish_wallpaper)) }
                                 }
@@ -211,7 +211,7 @@ class BuildActivity : ComponentActivity() {
     }
     private fun select(desktop: Boolean) = action {
         val build = withContext(Dispatchers.IO) { BuildLaunch.read(this@BuildActivity,project,task) }
-        val choices = withContext(Dispatchers.IO) { ProfileStore(this@BuildActivity).use { it.forProject(project) } }
+        val choices = withContext(Dispatchers.IO) { ProfileStore(this@BuildActivity).use { it.forProject(project).filterNot { row -> row.id().startsWith("wallpaper-") } } }
         val choose = Runnable {
             if (choices.size <= 1) launchSelected(build,choices.firstOrNull()?.id(),desktop)
             else HostDialogs.choose(this@BuildActivity,if (desktop) R.string.ui_choose_desktop_profile else R.string.ui_choose_preview_profile,

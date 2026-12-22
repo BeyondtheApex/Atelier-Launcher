@@ -295,7 +295,6 @@ internal class PreviewQuerySession(
             if (operation in PreviewStorage.profileOperations && !storage.simulated) {
                 when (operation) {
                     "profiles.list", "profiles.select" -> return@agentReply ProfileCalls.invoke(context, project, call)
-                    "backups.list" -> return@agentReply ProjectBackups(context).list(project)
                 }
                 val scope = storage.scope
                 val ticket = gestures.begin(scope, call) { !closed && active() && storage.scope == scope }

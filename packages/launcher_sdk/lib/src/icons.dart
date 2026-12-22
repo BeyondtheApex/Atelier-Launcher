@@ -61,7 +61,7 @@ class LauncherIconSheet {
   void dispose() => image.dispose();
 }
 
-/// Each desktop configuration has its own sets. One package has one vector
+/// The host manages the icon library. Fallbacks follow the bound Profile. Each package has one vector
 /// source per set, shared by its launcher activities and badged by Android.
 /// Layers are arrays of filled SVG paths in the 108×108 adaptive viewport.
 class LauncherIconSets {

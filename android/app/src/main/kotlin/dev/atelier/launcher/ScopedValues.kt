@@ -23,7 +23,8 @@ internal class ScopedValues(private val db: SQLiteDatabase, private val onCommit
 
     private data class Value(val name: String, val text: String, val kind: Int)
 
-    fun read(profile: String, instance: String, keys: List<String>?, stringsOnly: Boolean): Snapshot {
+    fun read(source: String, instance: String, keys: List<String>?, stringsOnly: Boolean): Snapshot {
+        val profile = if (CommonProfiles.shared(instance)) CommonProfiles.owner(db, source) else source
         // Android may execute a multi-window cursor query more than once. Pin the snapshot across windows.
         if (keys != null && keys.size <= 1) return readSnapshot(profile, instance, keys, stringsOnly)
         if (Build.VERSION.SDK_INT >= 35) db.beginTransactionReadOnly() else db.beginTransactionNonExclusive()
@@ -62,16 +63,19 @@ internal class ScopedValues(private val db: SQLiteDatabase, private val onCommit
         return Snapshot(revision, values)
     }
 
-    fun write(profile: String, instance: String, expected: Number?, updates: Map<*, *>, deletes: List<String>): Long {
+    fun write(source: String, instance: String, expected: Number?, updates: Map<*, *>, deletes: List<String>): Long {
         if (updates.size + deletes.size > 256) throw HostError("invalid_argument", "每批最多更改 256 个键")
+        CommonProfiles.validate(instance, updates)
         val entries = updates.map { encode(it.key, it.value) }
         for (name in deletes) {
             if (updates.containsKey(key(name))) throw HostError("invalid_argument", "同一批不能写入并删除同一键")
         }
         var changed = false
+        val profile: String
         var revision: Long
         db.beginTransactionNonExclusive()
         try {
+            profile = if (CommonProfiles.shared(instance)) CommonProfiles.owner(db, source) else source
             val scope = arrayOf(profile, instance)
             revision = DatabaseUtils.longForQuery(db, "SELECT COALESCE(MAX(revision),0) FROM scope_revisions " +
                 "WHERE profile=? AND instance=?", scope)
@@ -103,8 +107,8 @@ internal class ScopedValues(private val db: SQLiteDatabase, private val onCommit
         } finally {
             db.endTransaction()
         }
-        if (changed) onCommit.changed(profile, instance, revision, instance.isEmpty() &&
-            WallpaperLayout.KEYS.any { it in updates || it in deletes })
+        if (changed) onCommit.changed(profile, instance, revision, instance == CommonProfiles.PAPER ||
+            instance.isEmpty() && WallpaperLayout.KEYS.any { it in updates || it in deletes })
         return revision
     }
 

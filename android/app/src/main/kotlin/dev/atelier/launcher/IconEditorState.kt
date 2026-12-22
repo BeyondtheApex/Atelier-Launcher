@@ -47,7 +47,7 @@ internal class IconEditorState(private val app: Application) : AndroidViewModel(
                     val name = ProfileStore(app).use { db -> db.forProject(project).find { it.id() == profile }?.displayName(app) }
                     listOfNotNull(projectName, name).joinToString(" / ") to readLibrary()
                 }
-                subtitle = title
+                subtitle = "全局图标库"
                 library = data
             } catch (cancel: CancellationException) { throw cancel }
             catch (e: Exception) { notice = e.localizedMessage.orEmpty() }

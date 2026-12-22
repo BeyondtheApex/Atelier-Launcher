@@ -46,6 +46,8 @@ internal object BuildManifest {
                 .put("format", 1).put("runnerOwned", true).put("project", project).put("build", buildId).put("mode", mode)
                 .put("targets", OutputTargets.read(remote)).put("entry", entry).put("revision", hex(revision)).put("compileMicros", compileMicros)
                 .put(DataFormat.KEY, dataFormat)
+                .put("allowOtherWallpapers", remote.optBoolean("allowOtherWallpapers", true))
+                .put("standaloneWallpaper", remote.optBoolean("standaloneWallpaper", true))
                 .put("engine", ProjectRevision.ENGINE).put("abi", Build.SUPPORTED_ABIS[0])
                 .put("compiler", BuildConfig.DEVICE_COMPILER_ID).put("hostApi", HostOperations.VERSION)
                 .put("nativeCatalog", NativeCatalog.VERSION).put("files", digests)

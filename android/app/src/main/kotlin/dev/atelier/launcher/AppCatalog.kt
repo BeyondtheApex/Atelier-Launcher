@@ -125,6 +125,7 @@ internal class AppCatalog(private val context: Context, private val names: AppNa
             val kind = profileKind(profile)
             val activities = launcher.getActivityList(null, profile)
             val overrides = names.read(profile, serial, activities)
+            val defaultIcon = sets.defaultSource().takeIf { it != "system" }?.let { mapOf("source" to it) }
             for (app in activities) {
                 val component = app.componentName
                 byKey[AppKey(serial, component)] = app
@@ -133,7 +134,7 @@ internal class AppCatalog(private val context: Context, private val names: AppNa
                     "profileKind" to kind, "systemLabel" to label, "canRequestUninstall" to removable(app))
                 if (component.packageName in music || app.applicationInfo.category == ApplicationInfo.CATEGORY_AUDIO)
                     row["audioApp"] = true
-                val icon = overrides[AppNames.iconKey(component)] as? Map<*, *>
+                val icon = overrides[AppNames.iconKey(component)] as? Map<*, *> ?: defaultIcon
                 if (icon != null) row["icon"] = icon
                 val saved = overrides[AppNames.key(component)] as? Map<*, *>
                 val custom = saved?.get("displayName") as? String
@@ -223,7 +224,7 @@ internal class AppCatalog(private val context: Context, private val names: AppNa
         val generation = synchronized(icons) { iconGeneration }
         val app = iconActivity(user, serial, id) ?: return null
         val style = IconPacks.Style.from(appearance)
-        val requested = IconRoutes.requested(appearance, style)
+        val requested = if (appearance?.get("source") == null && style.pack.isEmpty()) sets.defaultSource() else IconRoutes.requested(appearance, style)
         val chain = if (requested == IconRoutes.SYSTEM) emptyList() else sets.routes().chain(requested)
         val env = environment()
         val times = mutableMapOf<String, Long>()
@@ -251,11 +252,12 @@ internal class AppCatalog(private val context: Context, private val names: AppNa
     fun revisions(entries: List<Map<String, Any>>): List<String> {
         if (entries.size > 256) throw HostError("invalid_argument", "每批最多 256 个来源修订")
         val routes = sets.routes()
+        val defaultSource = sets.defaultSource()
         val times = mutableMapOf<String, Long>()
         val vectors = mutableMapOf<String, Map<String, String>>()
         return entries.map { entry ->
             val pkg = component(entry["component"] as String).packageName
-            val chain = routes.chain(IconRoutes.source(entry["source"] as? String))
+            val chain = routes.chain(IconRoutes.source(entry["source"] as? String ?: defaultSource))
             sourceRevision(chain, times) { set -> vectors.getOrPut(set) { sets.revisions(set) }[pkg].orEmpty() }
         }
     }
@@ -276,6 +278,7 @@ internal class AppCatalog(private val context: Context, private val names: AppNa
         if (requestedSize !in 16L..192L || entries.size !in 1..12) throw HostError("invalid_argument", "每批 1–12 个图标，每格 16–192 像素")
         val sheet = IconSheet(requestedSize.toInt())
         var routes: IconRoutes? = null
+        val defaultSource by lazy { sets.defaultSource() }
         val density = context.resources.displayMetrics.densityDpi
         for (entry in entries) {
             val serial = (entry["profile"] as Number).toLong()
@@ -291,7 +294,8 @@ internal class AppCatalog(private val context: Context, private val names: AppNa
                 continue
             }
             val style = IconPacks.Style.from(entry)
-            val requested = IconRoutes.requested(entry, style)
+            val requested = if (entry["source"] == null && style.pack.isEmpty()) defaultSource
+                else IconRoutes.requested(entry, style)
             val source = if (requested == IconRoutes.SYSTEM) null else {
                 val active = routes ?: sets.routes().also { routes = it }
                 source(active.chain(requested), style, id, density)

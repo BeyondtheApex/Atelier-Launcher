@@ -25,7 +25,7 @@ internal object PreviewProfiles {
         db.beginTransactionNonExclusive()
         try {
             db.execSQL("DELETE FROM profiles WHERE id IN (SELECT draft FROM previews WHERE slot=?)", arrayOf(slot))
-            val profiles = store.forProject(project)
+            val profiles = store.forProject(project).filterNot { it.id().startsWith("wallpaper-") }
             val source = if (requested == null) {
                 val active = store.active()
                 profiles.firstOrNull { it.id() == active }?.id() ?: profiles.firstOrNull()?.id() ?: "project-$project"
@@ -44,6 +44,11 @@ internal object PreviewProfiles {
                 WidgetPlacements.snapshot(db, base, draft)
                 saveBase(db, draft, base)
             }
+            val owner = CommonProfiles.ensure(store,project)
+            db.execSQL("INSERT INTO preview_binding VALUES(?,?)",arrayOf(draft,owner))
+            ScopedValues.copy(db,owner,draft)
+            ScopedValues.copy(db,CommonProfiles.ICONS,draft)
+            baseline(db,draft,owner)
             db.execSQL("UPDATE previews SET format_epoch=?,data_format=? WHERE draft=?",
                 arrayOf<Any>(ProfileFormats.epoch(db, source), format, draft))
             db.setTransactionSuccessful()
@@ -51,6 +56,39 @@ internal object PreviewProfiles {
             db.endTransaction()
         }
         return draft
+    }
+
+    private fun baseline(db: SQLiteDatabase, draft: String, owner: String) {
+        db.delete("preview_shared","draft=?",arrayOf(draft))
+        db.execSQL("INSERT INTO preview_shared SELECT ?,instance,revision FROM scope_revisions WHERE profile IN (?,?)",
+            arrayOf(draft,owner,CommonProfiles.ICONS))
+    }
+
+    private fun applyShared(db: SQLiteDatabase, project: String, draft: String, source: String) {
+        val owner = DatabaseUtils.stringForQuery(db,"SELECT owner FROM preview_binding WHERE draft=?",arrayOf(draft))
+        if (CommonProfiles.find(db,project) != owner) throw HostError("revision_conflict","已切换 Profile，请重新打开预览")
+        val changed = db.rawQuery("""SELECT s.instance,b.revision FROM scope_revisions s LEFT JOIN preview_shared b
+            ON b.draft=s.profile AND b.instance=s.instance WHERE s.profile=? AND (b.revision IS NULL OR b.revision!=s.revision)""",
+            arrayOf(draft)).use { rows -> buildList {
+                while (rows.moveToNext()) add(rows.getString(0) to rows.getLong(1))
+            } }
+        for ((scope,prior) in changed) {
+            if (!CommonProfiles.shared(scope)) continue
+            val destination = if (scope.startsWith(IconSets.PREFIX)) CommonProfiles.ICONS else owner
+            val latest = DatabaseUtils.longForQuery(db,"SELECT coalesce(max(revision),0) FROM scope_revisions WHERE profile=? AND instance=?",
+                arrayOf(destination,scope))
+            if (latest != prior) throw HostError("revision_conflict","Profile 或图标库已变更，请重新打开预览")
+            db.delete("scope_revisions","profile=? AND instance=?",arrayOf(destination,scope))
+            db.execSQL("INSERT INTO scope_revisions SELECT ?,instance,revision FROM scope_revisions WHERE profile=? AND instance=?",arrayOf(destination,draft,scope))
+            db.execSQL("INSERT INTO scope_values SELECT ?,instance,name,value,kind FROM scope_values WHERE profile=? AND instance=?",arrayOf(destination,draft,scope))
+        }
+        val scopes = db.rawQuery("SELECT instance FROM scope_revisions WHERE profile=?",arrayOf(source)).use { cursor ->
+            buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
+        }
+        for (scope in scopes) if (CommonProfiles.shared(scope)) db.delete("scope_revisions","profile=? AND instance=?",arrayOf(source,scope))
+        // Keep the original baseline for untouched draft keys so later edits cannot overwrite newer values.
+        for ((scope,_) in changed) if (CommonProfiles.shared(scope))
+            db.execSQL("INSERT OR REPLACE INTO preview_shared SELECT profile,instance,revision FROM scope_revisions WHERE profile=? AND instance=?",arrayOf(draft,scope))
     }
 
     private fun saveBase(db: SQLiteDatabase, draft: String, source: String) {
@@ -78,6 +116,7 @@ internal object PreviewProfiles {
             db.execSQL("INSERT OR IGNORE INTO profiles VALUES(?,?,?)", arrayOf(source, project.id(), project.name()))
             db.delete("scope_revisions", "profile=?", arrayOf(source))
             ScopedValues.copy(db, draft, source)
+            applyShared(db, project.id(), draft, source)
             UserAssets.adopt(db, draft, source)
             DatabaseCatalog.adopt(store, draft, source)
             WidgetPlacements.apply(db, draft, source)
@@ -86,7 +125,7 @@ internal object PreviewProfiles {
         } finally {
             db.endTransaction()
         }
-        StorageEvents.publish(context, source, null, true)
+        CommonProfiles.notify(context, db, CommonProfiles.owner(db,source), null, true)
     }
 
     private fun differs(db: SQLiteDatabase, left: String, a: String, right: String, b: String) =

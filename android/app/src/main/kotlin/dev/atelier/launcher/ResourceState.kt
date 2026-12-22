@@ -16,6 +16,7 @@ internal enum class DiskGroup(val label: Int, val note: Int, val icon: Int, val 
     Source(R.string.workspace_source, R.string.workspace_source_note, R.drawable.studio_folder, R.color.workspace_source),
     Build(R.string.workspace_builds, R.string.workspace_builds_note, R.drawable.studio_box, R.color.workspace_build),
     Runtime(R.string.studio_apk, R.string.workspace_libraries_note, R.drawable.studio_layers, R.color.workspace_runtime),
+    Media(R.string.resource_media, R.string.resource_media_note, R.drawable.studio_gallery, R.color.workspace_source),
     Database(R.string.resource_databases, R.string.database_files_note, R.drawable.studio_layers, R.color.management_accent),
     Reference(R.string.agent_reference_title, R.string.agent_reference_disk_note, R.drawable.studio_layers, R.color.management_accent),
     Cache(R.string.studio_cache_files, R.string.workspace_cache_note, R.drawable.studio_brush, R.color.workspace_cache),
@@ -30,7 +31,8 @@ internal enum class DiskGroup(val label: Int, val note: Int, val icon: Int, val 
             key.under("files/${FontLibrary.DIRECTORY}") -> Fonts
             key.under("APK") || key == "JNI" || key == "install" -> Runtime
             key.under("files/builds") || key.under("files/jit-builds") || key.under("files/formal-builds") || key.under("files/logs/builds") -> Build
-            key.under("databases") || key.under("files/business-objects") || key.under("files/profile-databases") || journal.matches(key) -> Database
+            key.under("files/asset-objects") || key.under("files/wallpapers") || key.under("no_backup/agent-images") -> Media
+            key.under("shared_prefs") || key.under("databases") || key.under("files/business-objects") || key.under("files/profile-databases") || journal.matches(key) -> Database
             key.under("cache/code-reference") || key.under("no_backup/code-reference") -> Reference
             key.under("cache") || key.under("code_cache") || key.startsWith("external-cache/") -> Cache
             key.under("files/projects") || key.under("runner/projects") || key.under("local/projects") -> Source

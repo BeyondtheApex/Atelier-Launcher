@@ -11,7 +11,7 @@ internal object ProjectTools {
         "files.search", "files.read", "files.diff", "changes.list", "workspace.locations", "preview.list", "preview.current",
         "preview.capture", "preview.frameStats", "diagnostics.read", "logs.read", "logs.follow",
         "packages.list", "packages.inspect", "packages.usage", "nativeCatalog.list", "nativeCatalog.inspect",
-        "nativeCatalog.check", "backups.list", "build.status", "build.events", "runtime.current")
+        "nativeCatalog.check", "build.status", "build.events", "runtime.current")
     @JvmField val NAMES = listOf(
         "iconSets.list", "iconSets.entries", "iconSets.get", "iconSets.put", "iconSets.remove",
         "iconSets.sources", "iconSets.setFallback", "iconSets.copy", "iconSets.move", "files.list",
@@ -20,7 +20,7 @@ internal object ProjectTools {
         "preview.capture", "preview.frameStats", "diagnostics.read", "logs.read", "logs.follow",
         "packages.list", "packages.checkout", "packages.inspect", "packages.publishLocal", "packages.usage",
         "packages.add", "packages.update", "packages.remove", "packages.resolve", "nativeCatalog.list",
-        "nativeCatalog.inspect", "nativeCatalog.check", "backups.list", "backups.create", "backups.restore",
+        "nativeCatalog.inspect", "nativeCatalog.check",
         "build.start", "build.status", "build.events", "build.cancel", "runtime.current", "runtime.activate",
         "runtime.rollback", "preview.start", "preview.restart", "preview.stop", "dart.media", "dart.capture", "dart.reload", "dart.list", "dart.start",
         "dart.read", "dart.input", "dart.cancel")
@@ -57,30 +57,7 @@ internal object ProjectTools {
             "logs.read", "logs.follow" -> ProjectLogs(context, project).read(
                 requireNotNull(call.argument<String>("build")), number("after", 0), number("limit", 16384),
                 if (call.method == "logs.follow") number("waitMs", 1500) else 0)
-            "backups.list", "backups.create", "backups.restore" -> try {
-                backup(context, project, call)
-            } catch (failure: Exception) {
-                if (HostError.storageFull(failure)) throw HostError("storage_full", "备份或恢复需要更多可用空间")
-                throw failure
-            }
             else -> throw HostError("unsupported", "此工具无法在后台项目会话中运行")
-        }
-    }
-
-    private fun backup(context: Context, project: String, call: ProjectOperation): Any? {
-        val backups = ProjectBackups(context)
-        return when (call.method) {
-            "backups.list" -> backups.list(project)
-            "backups.restore" -> backups.restorePoint(project, call.argument("id"), call.argument("requestId"))
-            "backups.create" -> {
-                val mode = call.argument<String>("mode")
-                if (mode != "personal" && mode != "template") throw HostError("invalid_argument", "请选择 personal 或 template")
-                val personal = mode == "personal"
-                fun include(key: String) = personal || call.argument<Boolean>(key) == true
-                backups.create(project, BackupProfiles.Options(personal, include("settings"), include("instances"),
-                    include("photos")), include("workspaceFiles"))
-            }
-            else -> throw HostError("unsupported", "未知的备份操作")
         }
     }
 }

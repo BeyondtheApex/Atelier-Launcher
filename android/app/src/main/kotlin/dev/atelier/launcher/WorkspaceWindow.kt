@@ -14,6 +14,8 @@ import android.app.ActivityManager
 import android.content.Intent
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,6 +24,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.*
@@ -38,7 +41,7 @@ private enum class Destination(val label: Int, val icon: Int, val screen: Class<
     Sessions(R.string.workspace_sessions, R.drawable.studio_play, ResourcesActivity::class.java),
     Processes(R.string.background_processes, R.drawable.studio_terminal, BackgroundProcessesActivity::class.java),
     Resources(R.string.resource_title, R.drawable.studio_activity, ResourcesActivity::class.java),
-    Backups(R.string.ui_backup_center, R.drawable.studio_archive, BackupsActivity::class.java),
+    Profiles(R.string.common_profiles, R.drawable.studio_sliders, ProfilesActivity::class.java),
     Remotes(R.string.remote_center, R.drawable.studio_git, RemoteActivity::class.java),
     Sources(R.string.source_manage, R.drawable.studio_folder, SourcePackagesActivity::class.java),
     Packages(R.string.workspace_packages, R.drawable.studio_box, PackagesActivity::class.java),
@@ -49,7 +52,7 @@ private enum class Destination(val label: Int, val icon: Int, val screen: Class<
     companion object {
         fun forActivity(activity: Activity) = when (activity) {
             is ResourcesActivity -> if (activity.intent.getBooleanExtra("previews", false)) Sessions else Resources
-            is IconManagerActivity, is FontManagerActivity, is WallpaperActivity -> Appearance
+            is IconManagerActivity, is FontManagerActivity, is PaperLibraryActivity, is WallpaperActivity -> Appearance
             else -> entries.firstOrNull { it.screen.isInstance(activity) } ?: Projects
         }
     }
@@ -251,10 +254,6 @@ internal class WorkspaceWindow(private val activity: Activity, private val showW
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 Destination.entries.forEach { dest ->
-                    if (dest == Destination.Projects || dest == Destination.Packages) {
-                        val group = if (dest == Destination.Projects) R.string.workspace_workspace else R.string.ui_tools_and_settings
-                        Text(stringResource(group), Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.labelSmall)
-                    }
                     NavItem(dest.icon, dest.label, dest == page) {
                         if (dest == page && root && !nested) close()
                         else navigate(dest, modal)
@@ -263,25 +262,50 @@ internal class WorkspaceWindow(private val activity: Activity, private val showW
             }
             HorizontalDivider()
             appearance?.origin?.let { NavigationSource(it.description(activity), compact) }
-            if (agentVisible) NavItem(R.drawable.studio_spark, R.string.workspace_agent, false, appearance?.agent) {
-                close()
-                AgentOverlay.open(activity, null)
-            }
-            fun chooseHome() { close(); desktopSetup.chooseHome() }
-            fun openWallpaper() { close(); desktopSetup.chooseWallpaper() }
-            fun addTile() { close(); ManagerTileService.request(activity) }
-            if (compact) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    IconAction(R.drawable.studio_layers, R.string.manager_tile_add, act = ::addTile)
-                    IconAction(R.drawable.studio_grid, R.string.ui_choose_default_launcher, act = ::chooseHome)
-                    IconAction(R.drawable.studio_brush, R.string.open_wallpaper, act = ::openWallpaper)
+            var expanded by rememberSaveable { mutableStateOf(false) }
+            val showAgent = agentVisible
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (showAgent) Box(Modifier.weight(1f)) {
+                    NavItem(R.drawable.studio_spark, R.string.workspace_agent, false, appearance?.agent) {
+                        close()
+                        AgentOverlay.open(activity, null)
+                    }
                 }
-            } else {
-                NavigationButton(R.string.manager_tile_add, ::addTile)
-                Spacer(Modifier.height(4.dp))
-                NavigationButton(R.string.ui_choose_default_launcher, ::chooseHome)
-                Spacer(Modifier.height(4.dp))
-                NavigationButton(R.string.open_wallpaper, ::openWallpaper)
+                val label = stringResource(R.string.workspace_quick_actions)
+                val state = stringResource(if (expanded) R.string.preview_expanded else R.string.preview_collapsed)
+                val angle by animateFloatAsState(if (expanded) -90f else 90f, label = "Quick actions")
+                Surface(onClick = { expanded = !expanded }, shape = RoundedCornerShape(8.dp),
+                    color = Color.Transparent, modifier = Modifier.semantics { stateDescription = state }) {
+                    Row(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                        if (!showAgent) Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Icon(painterResource(R.drawable.studio_chev), if (showAgent) label else null,
+                            Modifier.size(20.dp).rotate(angle))
+                    }
+                }
+            }
+            fun runAction(action: () -> Unit) {
+                expanded = false
+                close()
+                action()
+            }
+            fun chooseHome() = runAction { desktopSetup.chooseHome() }
+            fun openWallpaper() = runAction { desktopSetup.chooseWallpaper() }
+            fun addTile() = runAction { ManagerTileService.request(activity) }
+            AnimatedVisibility(visible = expanded) {
+                if (compact) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        IconAction(R.drawable.studio_layers, R.string.manager_tile_add, act = ::addTile)
+                        IconAction(R.drawable.studio_grid, R.string.ui_choose_default_launcher, act = ::chooseHome)
+                        IconAction(R.drawable.studio_brush, R.string.open_wallpaper, act = ::openWallpaper)
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        NavigationButton(R.string.manager_tile_add, ::addTile)
+                        NavigationButton(R.string.ui_choose_default_launcher, ::chooseHome)
+                        NavigationButton(R.string.open_wallpaper, ::openWallpaper)
+                    }
+                }
             }
         }
     }

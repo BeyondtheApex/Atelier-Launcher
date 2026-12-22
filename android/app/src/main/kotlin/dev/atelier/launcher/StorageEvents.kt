@@ -23,12 +23,12 @@ internal class StorageEvents(private val context: Context, private val profile: 
         if (profile != intent.getStringExtra("profile")) return
         val instance = intent.getStringExtra("instance")
         if (instance == null || instance == PinnedShortcuts.SCOPE) pinsChanged.run()
-        if (instance == null || AppNames.owns(instance) || IconSets.owns(instance)) appNamesChanged.run()
+        if (instance == null || instance == CommonProfiles.LIBRARY || AppNames.owns(instance) || IconSets.owns(instance)) appNamesChanged.run()
         storage.changed(instance)
         config.changed(instance)
         val changed = intent.getBooleanExtra("wallpaper", false)
         if (changed) wallpaper.changed(null)
-        if (instance.isNullOrEmpty() && (changed || intent.getIntExtra("pid", -1) != Process.myPid())) externalConfigChanged.run()
+        if (instance == CommonProfiles.THEME || (instance.isNullOrEmpty() || instance == CommonProfiles.PAPER || instance == CommonProfiles.LIBRARY) && (changed || intent.getIntExtra("pid", -1) != Process.myPid())) externalConfigChanged.run()
     }
 
     fun close() = context.unregisterReceiver(this)

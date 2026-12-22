@@ -104,7 +104,10 @@ open class FlutterWallpaperService : WallpaperService() {
             val primary = reportedPrimary ?: return@Runnable
             val style = reportedStyle
             if (alive && this in engines && !isPreview && !worker.isShutdown) {
-                worker.execute { SystemPalette.apply(this@FlutterWallpaperService, primary, style) }
+                worker.execute {
+                    val theme = ProfileTheme.current(this@FlutterWallpaperService)
+                    SystemPalette.apply(this@FlutterWallpaperService, theme.seed ?: primary, if (theme.seed != null) theme.style else style)
+                }
             }
         }
 

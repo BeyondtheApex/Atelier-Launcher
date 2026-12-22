@@ -173,6 +173,7 @@ class HomeActivity : FlutterFragmentActivity(), FlutterUiDisplayListener {
         val version = boot ?: return
         if (firstFrame && version == processVersion && version.profile() == profile) store?.let {
             DesktopDeployment.confirm(it.writableDatabase, version)
+            worker.execute { ProfileTheme.apply(applicationContext) }
         }
     }
 
@@ -265,6 +266,7 @@ class HomeActivity : FlutterFragmentActivity(), FlutterUiDisplayListener {
         val store = this.store ?: ProfileStore(applicationContext).also { store = it }
         val profile = requireNotNull(boot).profile()
         this.profile = profile
+        CommonProfiles.ensure(store, projectId())
         storage = StorageCalls(this, store, profile)
         databases = ScopedDatabases(this, profile)
         assetCalls = AssetCalls(this, profile, projectId()) { result, task -> background(assetWorker, result, task) }
@@ -305,6 +307,7 @@ class HomeActivity : FlutterFragmentActivity(), FlutterUiDisplayListener {
         methods = MethodChannel(messenger, "dev.flutterlauncher/host")
         storageEvents = StorageEvents(this, profile, apps::directoryChanged, apps::scheduleShortcutRefresh) {
             syncWallpaper()
+            worker.execute { ProfileTheme.apply(applicationContext) }
             widgets.changes.changed(null)
             methods?.invokeMethod("config.changed", null)
         }
@@ -375,7 +378,11 @@ class HomeActivity : FlutterFragmentActivity(), FlutterUiDisplayListener {
                     call.argument<Number>("trackVersion")?.toLong())
                 result.success(null)
             }
-            "wallpaper.openLive" -> { WallpaperDeployment.open(this, builtin = projectId() == ProfileStore.BUILTIN); result.success(null) }
+            "wallpaper.openLive" -> {
+                val live = store?.let { PaperPolicy.effective(it, requireNotNull(boot)) }
+                WallpaperDeployment.open(this, builtin = live?.builtin ?: (projectId() == ProfileStore.BUILTIN))
+                result.success(null)
+            }
             "home.status" -> background(result) { HomeRole.status(this) }
             "home.requestRole" -> homeRole.request(this, resumed, result)
             "widgets.providers" -> background(result) { widgets.providers() }
@@ -503,14 +510,14 @@ class HomeActivity : FlutterFragmentActivity(), FlutterUiDisplayListener {
         val request = ++wallpaperRequestGeneration
         // The built-in Folio desktop composites its transparent paper window
         // with the system surface even if a previous theme saved a photo mode.
-        if (boot?.project() == ProfileStore.BUILTIN) {
+        if (boot?.project() == ProfileStore.BUILTIN && !BuildConfig.ALLOW_OTHER_WALLPAPERS) {
             window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
             return
         }
         val source = profile ?: return
         worker.execute {
             val mode = try {
-                store?.values()?.read(source, "", listOf("wallpaperMode"), true)?.values()?.get("wallpaperMode")
+                store?.let { ProfileWallpaper(this, it, source).read().mode() }
             } catch (error: RuntimeException) {
                 android.util.Log.w("LauncherWallpaper", "Unable to read desktop wallpaper mode", error)
                 return@execute

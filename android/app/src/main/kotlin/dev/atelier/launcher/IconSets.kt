@@ -9,10 +9,13 @@ import org.json.JSONException
 import org.json.JSONObject
 
 /** Vector sources and their fallback routes share the profile's scoped-value transaction. */
-internal class IconSets(private val db: SQLiteDatabase, private val values: ScopedValues, private val profile: String) {
+internal class IconSets(private val db: SQLiteDatabase, private val values: ScopedValues, private val binding: String) {
+    private val profile get() = if (db.path == ":memory:" || binding.startsWith("draft-")) binding else CommonProfiles.ICONS
+    private val owner get() = CommonProfiles.owner(db, binding)
+    fun defaultSource() = values.read(owner, CommonProfiles.LIBRARY, listOf("iconSource"), true).values()["iconSource"] as? String ?: "system"
     constructor(store: ProfileStore, profile: String) : this(store.readableDatabase, store.values(), profile)
 
-    fun routes() = IconRoutes(values.read(profile, SELECTION, null, true).values())
+    fun routes() = IconRoutes(values.read(owner, SELECTION, null, true).values())
 
     private fun listSets(): List<String> = db.rawQuery("SELECT DISTINCT instance FROM scope_values " +
         "WHERE profile=? AND instance GLOB 'launcher-icon-set/*' ORDER BY instance", arrayOf(profile)).use { rows ->
@@ -49,7 +52,7 @@ internal class IconSets(private val db: SQLiteDatabase, private val values: Scop
 
     fun handle(method: String, args: Map<*, *>, systemLabel: String, packs: () -> List<Map<String, String>>): Any {
         when (method) {
-            "iconSets.list" -> return mapOf("sets" to listSets(), "profileId" to profile)
+            "iconSets.list" -> return mapOf("sets" to listSets(), "profileId" to owner)
             "iconSets.sources" -> {
                 val choices = buildList {
                     add(mapOf("id" to "system", "label" to systemLabel))
@@ -71,8 +74,8 @@ internal class IconSets(private val db: SQLiteDatabase, private val values: Scop
                         throw HostError("invalid_argument", "找不到目标图标集")
                 }
                 routes().checkFallback(source, target)
-                if (fallback.isEmpty()) values.write(profile, SELECTION, null, emptyMap<String, Any>(), listOf(source))
-                else values.write(profile, SELECTION, null, mapOf(source to fallback), emptyList())
+                if (fallback.isEmpty()) values.write(owner, SELECTION, null, emptyMap<String, Any>(), listOf(source))
+                else values.write(owner, SELECTION, null, mapOf(source to fallback), emptyList())
                 return mapOf("source" to source, "fallback" to fallback)
             }
         }
@@ -131,7 +134,7 @@ internal class IconSets(private val db: SQLiteDatabase, private val values: Scop
                 arrayOf(profile, scope)) != 0L) return
         val source = "set:$set"
         val keys = routes().rules.filter { (key, value) -> value == source || key == source }.keys
-        for (chunk in keys.chunked(256)) values.write(profile, SELECTION, null, emptyMap<String, Any>(), chunk)
+        for (chunk in keys.chunked(256)) values.write(owner, SELECTION, null, emptyMap<String, Any>(), chunk)
     }
 
     companion object {
@@ -176,18 +179,18 @@ internal class IconSets(private val db: SQLiteDatabase, private val values: Scop
                     choices.firstOrNull { it.id() == active }?.id() ?: choices.firstOrNull()?.id()
                     ?: throw HostError("profile_missing", "请先运行项目或指定配置")
                 }
-                val changed = linkedSetOf<String>()
+                val changed = linkedSetOf<Pair<String,String>>()
                 if (Build.VERSION.SDK_INT >= 35 && method in ProjectTools.READ_ONLY) db.beginTransactionReadOnly()
                 else db.beginTransactionNonExclusive()
                 val result = try {
                     db.rawQuery("SELECT 1 FROM profiles p WHERE p.id=? AND p.project=? AND " +
                         "(EXISTS(SELECT 1 FROM formal_profiles WHERE id=p.id) OR EXISTS(SELECT 1 FROM previews WHERE draft=p.id))",
                         arrayOf(id, project)).use { if (!it.moveToFirst()) throw HostError("invalid_scope", "配置不属于当前项目") }
-                    val sets = IconSets(db, ScopedValues(db) { _, scope, _, _ -> changed.add(scope) }, id)
+                    val sets = IconSets(db, ScopedValues(db) { target, scope, _, _ -> changed.add(target to scope) }, id)
                     sets.handle(method, args, context.getString(R.string.icons_system)) { IconPacks(context).list() }
                         .also { db.setTransactionSuccessful() }
                 } finally { db.endTransaction() }
-                for (scope in changed) StorageEvents.publish(context, id, scope, false)
+                for ((target, scope) in changed) CommonProfiles.notify(context, db, target, scope, false)
                 result
             }
     }

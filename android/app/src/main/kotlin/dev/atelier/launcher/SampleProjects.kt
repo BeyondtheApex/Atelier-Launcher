@@ -8,8 +8,6 @@ internal class SampleProjects(private val current: String) {
     private val names = linkedMapOf<String, String>()
     private val requests = mutableMapOf<String, Pair<ProjectCreations.Request, String>>()
     private val profiles = linkedMapOf<String, String>()
-    private val points = linkedMapOf<String, Map<String, Any>>()
-    private val restores = mutableMapOf<Pair<String, String>, String>()
     private data class Change(val method: String, val source: String?, val name: String?, val result: Any?)
     private val changes = mutableMapOf<String, Change>()
     init { reset() }
@@ -17,9 +15,7 @@ internal class SampleProjects(private val current: String) {
     fun reset() {
         profiles.clear()
         profiles[current] = "Preview profile"
-        points.clear()
         changes.clear()
-        restores.clear()
         requests.clear()
         names.clear()
         names[current] = "Preview desktop"
@@ -63,38 +59,8 @@ internal class SampleProjects(private val current: String) {
         return result
     }
 
-    private fun backup(call: MethodCall): Any {
-        return when (call.method) {
-            "backups.list" -> points.values.toList().asReversed()
-            "backups.create" -> {
-                val mode = call.argument<String>("mode")
-                require(mode == "personal" || mode == "template")
-                if (points.size >= 128) throw HostError("storage_full", "模拟还原点已达上限")
-                val id = UUID.randomUUID().toString()
-                val point = mapOf("id" to id, "name" to names.getValue(current), "createdMs" to System.currentTimeMillis(),
-                    "format" to BackupManifest.CURRENT, "mode" to requireNotNull(mode), "profiles" to profiles.size,
-                    "widgets" to 0, "values" to 0, "photos" to 0, "assets" to 0, "databases" to 0,
-                    "locked" to emptyMap<String, String>(), "missingPhotos" to emptyList<String>())
-                points[id] = point
-                point
-            }
-            "backups.restore" -> {
-                val id = requireNotNull(call.argument<String>("id"))
-                val point = points[id] ?: throw HostError("unavailable", "模拟还原点不存在")
-                val nonce = call.argument<String>("requestId")
-                require(nonce == null || nonce.length in 1..128)
-                val title = point.getValue("name") as String
-                val target = if (nonce == null) add(title) else restores.getOrPut(id to nonce) { add(title) }
-                mapOf("project" to target, "name" to title, "format" to BackupManifest.CURRENT, "profiles" to point.getValue("profiles"),
-                    "rebindWidgets" to 0, "locked" to emptyMap<String, String>())
-            }
-            else -> throw HostError("unsupported", call.method)
-        }
-    }
-
     fun handle(call: MethodCall): Any? = when (call.method) {
         "profiles.list", "profiles.create", "profiles.clone", "profiles.remove", "profiles.select" -> profile(call)
-        "backups.create", "backups.list", "backups.restore" -> backup(call)
         "projects.list" -> if (call.argument<Boolean>("choose") == true) names.keys.map(::summary) else listOf(summary(current))
         "projects.describe" -> summary(current) + mapOf("capabilities" to emptyMap<String, List<String>>(), "builds" to emptyList<String>())
         "packages.import" -> mapOf("name" to "sample_package", "version" to "1.0.0",

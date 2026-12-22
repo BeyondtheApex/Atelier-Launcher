@@ -199,7 +199,14 @@ class ResourcesActivity : ComponentActivity() {
                         }
                     }
                 }
-                if (!sessions && tab == 0) IconAccounting(sample)
+                if (!sessions && tab == 0) {
+                    WorkspaceSection(R.string.common_profiles) {
+                        Text("配置内容 · " + size(sample.configSizes.values.sum()), style = MaterialTheme.typography.titleSmall)
+                        Text("按配置统计键值、组件布局及资源引用的逻辑大小。已计入数据库，原件与独立业务库分开统计。", style = MaterialTheme.typography.bodySmall)
+                        Ranked(sample.configSizes,sample.configLabels,explain)
+                    }
+                    IconAccounting(sample)
+                }
                 group?.takeIf { detail.isEmpty() }?.let { kind ->
                     val rows = remember(sample, kind) { buckets[kind].orEmpty().sortedByDescending { it.value.allocated } }
                     WorkspaceDialog(onDismissRequest = { group = null }, title = { Text(stringResource(kind.label)) }, text = {
@@ -274,7 +281,7 @@ class ResourcesActivity : ComponentActivity() {
                 style = MaterialTheme.typography.bodySmall)
             for ((project, entries) in rows.groupBy { it.project }) {
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                val projectName = if (project == StudioSettings.AGENT) stringResource(R.string.studio_agent) else if (project == ProfileStore.BUILTIN) stringResource(R.string.ui_built_in_portrait_desktop) else sample.owners[project] ?: project
+                val projectName = if (project == CommonProfiles.OWNER) "共享资源与 Profile" else if (project == StudioSettings.AGENT) stringResource(R.string.studio_agent) else if (project == ProfileStore.BUILTIN) stringResource(R.string.ui_built_in_portrait_desktop) else sample.owners[project] ?: project
                 Text(projectName, style = MaterialTheme.typography.titleSmall)
                 for ((profile, sets) in entries.groupBy { it.profile }) {
                     val item = sets.first()

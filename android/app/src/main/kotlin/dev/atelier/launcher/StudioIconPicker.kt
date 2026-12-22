@@ -76,14 +76,14 @@ private fun collections(context: Context, origin: ShellOrigin?): List<IconCollec
         })
     }
     ProfileStore(context).use { store ->
-        val profiles = store.list().associate { it.id() to it.label(context) }
+        val profiles = CommonProfiles.list(store.readableDatabase).associate { it.id to it.name }
         val args = arrayOf(origin?.profile.orEmpty())
         store.readableDatabase.rawQuery("SELECT DISTINCT v.profile,v.instance FROM scope_values v WHERE v.instance GLOB 'launcher-icon-set/*' " +
-            "AND (v.profile IN (SELECT id FROM formal_profiles) OR v.profile=?) ORDER BY v.profile,v.instance", args).use { rows ->
+            "AND (v.profile IN (SELECT id FROM profiles WHERE project='@common') OR v.profile=?) ORDER BY v.profile,v.instance", args).use { rows ->
             while (rows.moveToNext()) {
                 val profile = rows.getString(0)
                 val set = rows.getString(1).removePrefix(IconSets.PREFIX)
-                add(IconCollection("custom:$profile/$set", set + " · " + (profiles[profile] ?: profile)) {
+                add(IconCollection("custom:$profile/$set", if (profile == CommonProfiles.ICONS) set else set + " · " + (profiles[profile] ?: profile)) {
                     ProfileStore(context).use { db -> IconSets(db,profile).revisions(set).keys.sorted().map { pkg ->
                         IconChoice(pkg,pkg) { ProfileStore(context).use { IconSets(it,profile).resolve(set,pkg)?.drawable } }
                     } }

@@ -49,7 +49,8 @@ internal class StorageCalls(context: Context, store: ProfileStore, private val p
         val snapshot = values.read(profile, scope, null, true)
         val settings = snapshot.values()
         val photo = if (scope.isEmpty()) {
-            val layout = WallpaperLayout.read(settings)
+            val layout = wallpaper.read()
+            settings.putAll(layout.settings())
             if ("wallpaperMode" in settings) settings["wallpaperMode"] = layout.mode()
             settings.remove("wallpaperPath")
             layout.takeIf { call.argument<Boolean>("includeWallpaperPath") != false && it.mode() == "photo" }
@@ -62,6 +63,7 @@ internal class StorageCalls(context: Context, store: ProfileStore, private val p
     companion object {
         @JvmStatic fun instance(call: MethodCall): String {
             val scope = ScopedValues.instance(call.argument("instance"))
+            if (scope == CommonProfiles.PAPER || AppNames.owns(scope)) throw HostError("invalid_scope", "请使用专用设置接口")
             if (IconSets.owns(scope)) throw HostError("invalid_scope", "请使用图标集接口访问此数据")
             if (PinnedShortcuts.SCOPE == scope) throw HostError("invalid_scope", "请使用固定快捷方式接口访问此数据")
             return scope

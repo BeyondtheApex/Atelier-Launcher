@@ -56,7 +56,10 @@ internal class RunnerCompiler(private val context: Context) {
         } else kernel
         val assets = stage.resolve("assets.apk")
         FlutterAssetBundle.build(context, root, assets)
+        val policy = JSONObject(String(Files.readAllBytes(root.resolve("launcher.json")), Charsets.UTF_8))
         val hashes = JSONObject().put("targets", dev.atelier.launcher.WorkspaceManifest.read(root).targets)
+            .put("allowOtherWallpapers", policy.optBoolean("allowOtherWallpapers", true))
+            .put("standaloneWallpaper", policy.optBoolean("standaloneWallpaper", true))
         for (file in listOf(artifact, assets)) {
             val md = java.security.MessageDigest.getInstance("SHA-256")
             Files.newInputStream(file).use { input ->

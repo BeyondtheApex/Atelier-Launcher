@@ -34,7 +34,7 @@ class IconManagerActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val bound = intent.getStringExtra("profile")
+        val bound = intent.getStringExtra("profile")?.takeUnless { intent.getStringExtra("project") == CommonProfiles.OWNER }
         if (bound == null) {
             val active = ProfileStore(this).use { DesktopDeployment.active(it.readableDatabase) }
             profile = active.profile()
@@ -104,17 +104,6 @@ class IconManagerActivity : ComponentActivity() {
                         Text(if (id == "system") stringResource(R.string.studio_icon_default) else id.removePrefix("apk:"),
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                }
-            }
-            item {
-                WorkspaceSection(R.string.icons_rules) {
-                    TextButton(onClick = { form.dialog = "sources" }, enabled = data.sources.keys.any { it != "system" }) {
-                        Text(stringResource(R.string.icons_fallback))
-                    }
-                    data.rules.forEach { (id, dest) -> WorkspaceRow(R.drawable.studio_sliders, model.label(id), model.label(dest), {
-                        form.source = id; form.dialog = "clear"
-                    }) }
-                    if (data.rules.isEmpty()) Text(stringResource(R.string.studio_icon_rules, 0), style = MaterialTheme.typography.bodySmall)
                 }
             }
             if (model.notice.isNotBlank() && form.dialog.isEmpty()) item { Text(model.notice, color = MaterialTheme.colorScheme.error) }

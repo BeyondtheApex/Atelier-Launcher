@@ -73,11 +73,12 @@ internal class StorageUsage(private val context: Context, private val profile: S
         }
         val wallpaper = ProfileWallpaper(context, store, profile)
         val photo = wallpaper.renderer.assets.resolve(wallpaper.read().asset())
-        val shelf = context.noBackupFilesDir.toPath().resolve("backups").resolve(project)
-        val backups = if (Files.isDirectory(shelf)) Files.newDirectoryStream(shelf).use { points ->
-            points.sumOf { if (it.fileName.toString().startsWith(".")) 0L else bytes(it) }
-        } else 0L
-        mapOf("assetBytes" to originals, "wallpaperBytes" to (photo?.length() ?: 0L), "backupBytes" to backups,
+        val db = store.readableDatabase
+        val owner = CommonProfiles.owner(db, profile)
+        val config = ConfigSize.payload(db, profile, instance) +
+            if (owner != profile && (instance == null || CommonProfiles.shared(instance)))
+                ConfigSize.payload(db, owner, instance) else 0L
+        mapOf("assetBytes" to originals, "wallpaperBytes" to (photo?.length() ?: 0L), "configBytes" to config,
             "databaseBytes" to databases, "sourceBytes" to (if (project != ProfileStore.BUILTIN && ShellProjects(context).installed(project))
                 ShellProjects(context).get(project).catalog?.getLong("bytes") ?: bytes(ProjectWorkspace.projects(context).resolve(project)) else 0L),
             "buildBytes" to (listOf("builds", "jit-builds", "formal-builds").sumOf { bytes(files.resolve(it).resolve(project)) } - index).coerceAtLeast(0),

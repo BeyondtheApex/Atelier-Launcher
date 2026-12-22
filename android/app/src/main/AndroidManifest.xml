@@ -209,9 +209,9 @@
             android:theme="@style/ManagementTheme" android:label="@string/ui_change_history"/>
         <activity android:name=".SourcePackagesActivity" android:exported="false" android:theme="@style/ManagementTheme" android:label="@string/source_manage"/>
         <activity android:name=".PackagesActivity" android:exported="false" android:theme="@style/ManagementTheme" android:label="@string/packages_activity_name"/>
-        <activity android:name=".BackupsActivity" android:exported="false" android:theme="@style/ManagementTheme" android:label="@string/backup_activity_name"/>
         <activity android:name=".RuntimeRequestsActivity" android:exported="false"
             android:theme="@style/ManagementTheme" android:label="@string/ui_pending_runtime_requests"/>
+        <activity android:name=".PaperLibraryActivity" android:exported="false" android:theme="@style/ManagementTheme" android:label="@string/ui_wallpaper"/>
         <activity android:name=".ProfilesActivity" android:exported="false"
             android:theme="@style/ManagementTheme" android:label="@string/ui_desktop_profiles"/>
         <activity android:name=".ProjectCreationActivity" android:exported="false"

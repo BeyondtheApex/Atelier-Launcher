@@ -11,6 +11,7 @@
     <string name="workspace_appearance">外观设置</string>
     <string name="workspace_requests">运行请求</string>
     <string name="workspace_models">模型设置</string>
+    <string name="workspace_quick_actions">快捷操作</string>
     <string name="workspace_agent">Agent 助手</string>
     <string name="workspace_active">当前桌面</string>
     <string name="workspace_import">导入</string>
@@ -27,7 +28,7 @@
     <string name="workspace_builds_note">构建记录与输出</string>
     <string name="workspace_libraries_note">安装包与运行库</string>
     <string name="workspace_cache_note">编译缓存与临时文件</string>
-    <string name="workspace_other_note">配置、备份与会话</string>
+    <string name="workspace_other_note">其他文件与会话</string>
     <string name="workspace_paths">存储路径</string>
     <string name="workspace_logical">文件逻辑大小 %1$s</string>
     <string name="workspace_clear">清理缓存</string>
@@ -281,4 +282,7 @@
     <string name="workspace_exit">再按一次返回桌面</string>
     <string name="workspace_hold_exit">长按返回桌面</string>
     <string name="render_incomplete">工作区采样不可用，当前仅显示主应用存储。</string>
+    <string name="common_profiles">Profile 管理</string>
+    <string name="resource_media">图片与用户文件</string>
+    <string name="resource_media_note">壁纸原图、导入的用户文件和对话图片</string>
 </resources>

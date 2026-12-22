@@ -214,7 +214,7 @@ internal class PreviewApps(
                 val index = selected() ?: throw HostError("app_unavailable", "模拟应用不可用")
                 val name = requireNotNull(call.argument<String>("displayName")).trim()
                 val aliases = call.argument<List<String>>("aliases").orEmpty()
-                if (name.length > 128 || aliases.size > 16 || aliases.any { it.length > 64 })
+                if (name.length > 128 || aliases.any { it.length > 64 })
                     throw HostError("invalid_argument", "显示名或别名过长")
                 val row = overrides[index].orEmpty().toMutableMap()
                 if (name.isEmpty()) { row.remove("displayName"); row.remove("label") }

@@ -38,6 +38,8 @@ android {
     defaultConfig {
         val manifest = JsonSlurper().parse(file("../../launcher.json"), "UTF-8") as Map<*, *>
         val projectName = (manifest["name"] as String).trim()
+        buildConfigField("boolean", "ALLOW_OTHER_WALLPAPERS", (manifest["allowOtherWallpapers"] != false).toString())
+        buildConfigField("boolean", "STANDALONE_WALLPAPER", (manifest["standaloneWallpaper"] != false).toString())
         val themeName = (manifest["themeName"] as? String)?.trim()
             ?.takeIf { it.length in 1..128 && it.none(Char::isISOControl) }
         fun resourceText(text: String) = "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"") + "\""

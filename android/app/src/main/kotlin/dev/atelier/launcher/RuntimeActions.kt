@@ -69,7 +69,8 @@ internal object RuntimeActions {
                 }
                 if (remoteGrant == null && DatabaseUtils.longForQuery(db, "SELECT COUNT(*) FROM runtime_actions WHERE project=? AND state='pending_user_action'", arrayOf(project)) >= 16)
                     throw HostError("busy", "请先处理本项目已有的待确认操作")
-                if (profile != null && store.forProject(project).none { it.id() == profile })
+                if (call.method == "profiles.select" && profile != null) CommonProfiles.checkOwner(db,profile)
+                else if (profile != null && store.forProject(project).none { it.id() == profile })
                     throw HostError("invalid_scope", "配置不属于本项目")
                 val baseline = when (call.method) {
                     "runtime.rollback" -> rollbackBaseline(db, project)

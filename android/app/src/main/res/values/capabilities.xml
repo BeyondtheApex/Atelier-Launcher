@@ -17,7 +17,7 @@
         <item>"assets.list\tList assets available in this scope."</item>
         <item>"assets.open\tRead bytes from an asset referenced by this scope."</item>
         <item>"assets.remove\tRemove an asset reference and allow unused originals to be reclaimed."</item>
-        <item>"storage.usage\tInspect file, database, wallpaper, backup, source, build and cache usage."</item>
+        <item>"storage.usage\tInspect file, database, wallpaper, configuration, source, build and cache usage."</item>
         <item>"storage.clearCache\tClear rebuildable caches and unused assets."</item>
         <item>"storage.openDatabase\tOpen a SQLite database for this profile and widget instance."</item>
         <item>"storage.query\tRun a parameterized read-only SQL query and return a page of results."</item>
@@ -140,9 +140,6 @@
         <item>"wallpaper.colors\tRead wallpaper colors."</item>
         <item>"wallpaper.openSystemPicker\tOpen the Android wallpaper picker."</item>
         <item>"wallpaper.applyToSystem\tAsk to publish a wallpaper to Android."</item>
-        <item>"backups.create\tCreate a restore point or shared template."</item>
-        <item>"backups.list\tList project backups."</item>
-        <item>"backups.restore\tRestore a project backup after review."</item>
         <item>"display.activeMode\tRead the current display mode."</item>
         <item>"display.supportedModes\tList display modes supported by the device."</item>
         <item>"display.preferredMode\tRead the preferred display mode."</item>

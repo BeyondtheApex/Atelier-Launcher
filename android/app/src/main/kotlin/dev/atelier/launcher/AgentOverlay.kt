@@ -81,7 +81,6 @@ internal class AgentOverlay : Application.ActivityLifecycleCallbacks {
             if (activity is JitPreparationActivity) return scope(activity, requireNotNull(activity.intent.getStringExtra(AotPreviewActivity.PROJECT)),
                 activity.intent.getStringExtra("draft"), Mode.PREPARATION)
             val inspected = when (activity) {
-                is BackupsActivity -> activity.agentProject()
                 is ManagerActivity, is ProfilesActivity, is PackagesActivity, is ProjectAccessActivity, is ProjectOutputActivity,
                 is BuildActivity, is WorkspaceHistoryActivity, is WallpaperActivity -> activity.intent.getStringExtra("project")
                 else -> null

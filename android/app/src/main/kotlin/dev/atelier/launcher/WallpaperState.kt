@@ -45,9 +45,9 @@ internal class WallpaperState(private val app: Application) : AndroidViewModel(a
             val restored = unpack(state?.getBundle("draft")) ?: original
             update(restored)
             subtitle = withContext(Dispatchers.IO) {
-                val name = if (project == ProfileStore.BUILTIN) app.getString(R.string.ui_built_in_portrait_desktop)
+                val name = if (project == CommonProfiles.OWNER) "Profile" else if (project == ProfileStore.BUILTIN) app.getString(R.string.ui_built_in_portrait_desktop)
                     else ShellProjects(app).get(project).name()
-                val profileName = ProfileStore(app).use { db -> db.forProject(project).find { it.id() == id }?.displayName(app) }
+                val profileName = ProfileStore(app).use { db -> if (project == CommonProfiles.OWNER) CommonProfiles.list(db.readableDatabase).find { it.id == id }?.name else db.forProject(project).find { it.id() == id }?.displayName(app) }
                 listOfNotNull(name, profileName).joinToString(" / ")
             }
             choosing = state?.getBoolean("choosing") == true

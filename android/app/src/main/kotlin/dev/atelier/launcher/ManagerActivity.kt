@@ -125,7 +125,7 @@ class ManagerActivity : ComponentActivity() {
         else CapabilityReviewDialog.before(this, item.id, build?.id(), { profile(item, build, false, target) })
     }
     private fun profile(item: ProjectItem, build: ProjectCompiler.Build?, desktop: Boolean, target: String? = null) {
-        val choices = ProfileStore(this).use { it.forProject(item.id) }
+        val choices = ProfileStore(this).use { it.forProject(item.id).filterNot { row -> row.id().startsWith("wallpaper-") } }
         val accept: (String?) -> Unit = { source ->
             if (desktop) {
                 val id = source ?: if (item.source == null) DesktopDeployment.Version.builtin().profile()
@@ -209,7 +209,7 @@ class ManagerActivity : ComponentActivity() {
                     builds -> item.name
                     item.published != null -> getString(R.string.formal_saved_build, item.published.build().take(8))
                     item.source == null -> getString(R.string.ui_built_in_aot_read_only_source)
-                    else -> getString(R.string.studio_editable_summary, item.profiles)
+                    else -> "Profile · " + (item.commonName ?: "未绑定")
                 })
                 if (builds) shell.action(R.drawable.studio_plus, R.string.workspace_compile, true) { chooseMode(item, true) }
                 else if (own != null) {
@@ -318,22 +318,11 @@ class ManagerActivity : ComponentActivity() {
         WorkspaceSection(R.string.workspace_desktop_config) {
             ProjectIconSetting(this@ManagerActivity, item.id, shell.appearance?.origin)
             ProjectAgentSettings(this@ManagerActivity, item.id)
-            Entry(R.drawable.studio_sliders, R.string.ui_desktop_profiles, stringResource(R.string.workspace_profile_note)) { go(ProfilesActivity::class.java) }
-            val wallpapers = item.builds.filter { runCatching { OutputTargets.build(it.receipt.parent).has(OutputTargets.PAPER) }.getOrDefault(false) }
-            val activePaper = data.wallpaper?.takeIf { it.project() == item.id }
-            if (wallpapers.isNotEmpty() || OutputTargets.PAPER in item.targets) Entry(R.drawable.studio_phone, R.string.publish_wallpaper,
-                if (activePaper == null) stringResource(R.string.workspace_select_build)
-                else stringResource(R.string.formal_saved_build, activePaper.build().take(8))) {
-                if (wallpapers.isEmpty()) {
-                    shell.confirm(WorkspaceConfirmation(getString(R.string.ui_aot_build_required), getString(R.string.ui_after_compiling_open_the_project_menu_to),
-                        R.string.ui_compile_aot, R.string.ui_cancel, { model.build(item.id, "aot") }, {}))
-                    return@Entry
+            Entry(R.drawable.studio_sliders, R.string.common_profiles, item.commonName ?: "选择或新建 Profile") { go(ProfilesActivity::class.java) }
+            if (OutputTargets.PAPER in item.targets && PaperPolicy.standalone(this@ManagerActivity, item.id)) {
+                Entry(R.drawable.studio_brush, R.string.publish_wallpaper, "在 Profile 中选择动态壁纸") {
+                    go(ProfilesActivity::class.java, null) { it.putExtra("paper", item.id) }
                 }
-                choose(R.string.publish_wallpaper, wallpapers.map { b ->
-                    ManagerWindow.timestamp(this@ManagerActivity, b.receipt.toFile().lastModified()) + " · " + b.id() to {
-                        WallpaperDeployment.review(this@ManagerActivity, item.id, b.id())
-                    }
-                })
             }
             if (item.source == null || item.builds.any { OutputTargets.build(it.receipt.parent).has(OutputTargets.HOME) } ||
                 OutputTargets.HOME in item.targets) {

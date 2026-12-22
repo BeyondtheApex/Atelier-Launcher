@@ -8,7 +8,6 @@ export 'src/shortcuts.dart';
 export 'src/icons.dart';
 export 'src/fonts.dart';
 export 'src/sensors.dart';
-export 'src/backups.dart';
 export 'src/builds.dart';
 export 'src/packages.dart';
 export 'src/native_catalog.dart';
@@ -108,7 +107,7 @@ class LauncherHost {
         'profile': profile,
       });
 
-  /// Changes only the calling engine's desktop configuration. Empty values reset the override.
+  /// Updates the bound Profile (or the isolated preview draft). Empty values reset the override.
   static Future<void> setAppNames(
     String component,
     int profile, {

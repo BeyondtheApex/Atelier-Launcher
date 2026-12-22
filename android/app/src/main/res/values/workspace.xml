@@ -11,6 +11,7 @@
     <string name="workspace_appearance">Appearance</string>
     <string name="workspace_requests">Runtime requests</string>
     <string name="workspace_models">Model settings</string>
+    <string name="workspace_quick_actions">Quick actions</string>
     <string name="workspace_agent">Agent assistant</string>
     <string name="workspace_active">Current desktop</string>
     <string name="workspace_import">Import</string>
@@ -281,4 +282,7 @@
     <string name="workspace_exit">Press back again to return to the desktop</string>
     <string name="workspace_hold_exit">Hold to return to the desktop</string>
     <string name="render_incomplete">Workspace unavailable. Only main app storage is included.</string>
+    <string name="common_profiles">Profiles</string>
+    <string name="resource_media">Media and user files</string>
+    <string name="resource_media_note">Wallpaper originals, imported assets and chat images</string>
 </resources>

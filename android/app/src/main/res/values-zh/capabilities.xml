@@ -17,7 +17,7 @@
         <item>"assets.list\t按摘要分页列出本作用域的用户资产。"</item>
         <item>"assets.open\t凭本作用域的资产引用分块读取字节。"</item>
         <item>"assets.remove\t解除本作用域的资产引用。清理时回收无人引用的原件。"</item>
-        <item>"storage.usage\t分别查询当前作用域的用户原件和业务库、配置壁纸、所属项目的恢复点、源码、构建及可重建缓存的文件字节数。"</item>
+        <item>"storage.usage\t分别查询当前作用域的用户原件和业务库、配置壁纸、配置数据、源码、构建及可重建缓存的文件字节数。"</item>
         <item>"storage.clearCache\t清理当前项目可重建的索引、本配置壁纸裁切缓存及无人引用的用户资产。"</item>
         <item>"storage.openDatabase\t在当前引擎的配置和组件实例中打开逻辑 SQLite 库。"</item>
         <item>"storage.query\t执行参数化只读 SQL，按列和行返回分页结果。"</item>
@@ -32,11 +32,11 @@
         <item>"projects.import\t选择归档，通过原生管理页审查并确认后，返回新项目 ID。"</item>
         <item>"projects.replace\t在管理页审查归档和新增能力，再原子替换当前项目的工作副本。返回原项目 ID。"</item>
         <item>"projects.export\t使用系统文件选择器导出本项目当前源码、资源和锁定依赖。"</item>
-        <item>"profiles.list\t列出调用项目的正式配置，返回稳定 ID 和名称。"</item>
-        <item>"profiles.create\t在调用项目创建空白桌面配置。"</item>
-        <item>"profiles.clone\t将本项目的配置复制为新 ID，保留设置，系统组件使用独立放置。"</item>
-        <item>"profiles.remove\t删除本项目的闲置配置；部署、预览及待处理操作引用的配置保留。"</item>
-        <item>"profiles.select\t请求采用调用项目的指定配置，由管理页继续；相同参数和请求 ID 可查询结果。"</item>
+        <item>"profiles.list\t列出通用 Profile，当前项目绑定的 Profile 排在首位。"</item>
+        <item>"profiles.create\t创建独立的通用 Profile。"</item>
+        <item>"profiles.clone\t复制当前绑定或本项目创建的 Profile，保留通用设置与资源引用。"</item>
+        <item>"profiles.remove\t删除本项目创建且未绑定的 Profile。"</item>
+        <item>"profiles.select\t请求为当前项目绑定一个 Profile，须在管理页确认。"</item>
         <item>"home.status\t查询 Android 用户当前的默认桌面角色及角色选择入口。"</item>
         <item>"home.requestRole\t从前台打开系统桌面选择器，返回系统当前角色。已经是默认桌面时直接返回状态。"</item>
         <item>"preview.start\t请求打开本项目 JIT 工作副本或指定 AOT 构建。相同请求 ID 和参数可查询处理状态；在管理页继续或拒绝。submitted 表示已交给 Android，首帧和实际运行版本另行查询。"</item>
@@ -140,9 +140,6 @@
         <item>"wallpaper.colors\t返回系统或本地壁纸的配色数组，设备无法提供配色时为空"</item>
         <item>"wallpaper.openSystemPicker\t打开设备的系统壁纸选择界面"</item>
         <item>"wallpaper.applyToSystem\t由用户确认并选择主屏、锁屏或两者，返回设置 ID 和系统回报的实际位置"</item>
-        <item>"backups.create\t为当前项目的所有正式配置建立恢复点。personal 含实例、用户文件、业务库和壁纸原图。template 可选 settings、instances、photos 和工作副本附加文件。返回版本和已锁依赖。"</item>
-        <item>"backups.list\t查询当前项目的本机恢复点、配置数量、模式及锁定依赖"</item>
-        <item>"backups.restore\t从当前项目的本机恢复点创建新项目和新配置，返回项目 ID、配置数和待重新绑定的小组件数；同一个 requestId 重试返回同一项目"</item>
         <item>"display.activeMode\t读取窗口所在屏幕的当前显示模式"</item>
         <item>"display.supportedModes\t读取当前屏幕支持的显示模式"</item>
         <item>"display.preferredMode\t读取当前窗口请求的显示模式"</item>

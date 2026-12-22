@@ -52,7 +52,7 @@ internal class RequestsState(private val app: Application) : AndroidViewModel(ap
                         RuntimeActions.pending(store.readableDatabase).map { row ->
                             val name = if (row.project == ProfileStore.BUILTIN) app.getString(R.string.ui_built_in_desktop)
                                 else try { projects.get(row.project).name() } catch (_: Exception) { row.project }
-                            val profile = row.profile?.let { id -> store.forProject(row.project).find { it.id() == id }?.displayName(app) ?: id }
+                            val profile = row.profile?.let { id -> if (row.operation == "profiles.select") CommonProfiles.list(store.readableDatabase).find { it.id == id }?.name ?: id else store.forProject(row.project).find { it.id() == id }?.displayName(app) ?: id }
                             RequestItem(row, name, profile)
                         }
                     }
@@ -91,6 +91,24 @@ class RuntimeRequestsActivity : ComponentActivity() {
 
     private fun review(row: RuntimeActions.Action) {
         lifecycleScope.launch {
+            if (row.operation == "profiles.select") {
+                try {
+                    val active = withContext(Dispatchers.IO) {
+                        ProfileStore(applicationContext).use { store ->
+                            val db = store.writableDatabase
+                            CommonProfiles.bind(store, row.project, requireNotNull(row.profile)) {
+                                check(RuntimeActions.transition(it, row, "pending_user_action", "submitted", null))
+                            }
+                            DesktopDeployment.active(db).project() == row.project
+                        }
+                    }
+                    state.refresh()
+                    if (active) findViewById<WorkspaceWindow>(R.id.studio_workspace_window).desktopSetup.beforeLeaving(onlyPaper=true) {}
+                } catch (e: Exception) {
+                    state.execute { state.dispatch.fail(row,"pending_user_action",e); throw e }
+                }
+                return@launch
+            }
             val target = try { withContext(Dispatchers.IO) { state.dispatch.inspect(row) } }
                 catch (cancel: CancellationException) { throw cancel }
                 catch (error: Exception) {

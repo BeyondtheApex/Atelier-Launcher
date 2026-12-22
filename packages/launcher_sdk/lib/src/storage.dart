@@ -23,6 +23,12 @@ class StorageSnapshot {
 /// placement ID to give each instance of the same component its own values.
 class LauncherStorage {
   const LauncherStorage.profile() : instance = null;
+
+  /// Bound user Profile, shared across projects. Write only changed keys.
+  /// pins and dock are ordered app or folder IDs. hidden and outsideIndex
+  /// are exclusions. folders contain id, name, group and ordered members.
+  /// Preserve entries the current theme cannot render.
+  const LauncherStorage.library() : instance = 'launcher.library/v1';
   const LauncherStorage.component(String id) : instance = id;
 
   final String? instance;
@@ -96,6 +102,7 @@ class LauncherStorage {
     late StreamController<StorageSnapshot> controller;
     StreamSubscription<dynamic>? subscription;
     int? revision;
+    bool resetRevision = false;
     bool fetching = false;
     bool dirty = false;
     bool cancelled = false;
@@ -106,6 +113,10 @@ class LauncherStorage {
       try {
         while (dirty && !cancelled && !controller.isPaused) {
           dirty = false;
+          if (resetRevision) {
+            revision = null;
+            resetRevision = false;
+          }
           final row = await _channel.invokeMapMethod<Object?, Object?>(
             operation,
             {
@@ -131,6 +142,8 @@ class LauncherStorage {
       onListen: () {
         subscription = _notifications(operation).listen(
           (changed) {
+            // A newly bound profile may have the same revision as the old one.
+            if (changed == null) resetRevision = true;
             if (changed == null || changed == (instance ?? ''))
               unawaited(refresh());
           },

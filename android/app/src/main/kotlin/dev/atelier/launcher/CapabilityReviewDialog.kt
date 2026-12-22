@@ -24,7 +24,7 @@ internal object CapabilityReviewDialog {
     ) {
         fun switch(digest: String?) {
             val window = activity.findViewById<WorkspaceWindow>(R.id.studio_workspace_window)
-            window.desktopSetup.beforeLeaving(version.project() == ProfileStore.BUILTIN) { proceed(digest) }
+            window.desktopSetup.beforeLeaving(version, digest) { proceed(digest) }
         }
         if (version.project() == ProfileStore.BUILTIN) { format(activity, version, { switch(null) }, reject); return }
         activity.lifecycleScope.launch {

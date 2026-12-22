@@ -33,6 +33,8 @@ internal class ResourceSnapshot {
     val sessionTitles = mutableMapOf<String, String>()
     val owners = mutableMapOf<String, String>()
     val projectBytes = mutableMapOf<String, Long>()
+    val configSizes = linkedMapOf<String, Long>()
+    val configLabels = mutableMapOf<String,String>()
     val iconUsage = mutableListOf<IconUsage>()
     private val protectedBuilds = mutableMapOf<String, String>()
     private val attachments = mutableMapOf<String, String>()
@@ -51,7 +53,7 @@ internal class ResourceSnapshot {
 
     companion object {
         private val buildFolders = setOf("builds", "jit-builds", "formal-builds")
-        private val scopedFolders = setOf("backups", "changes", "agent-images")
+        private val scopedFolders = setOf("changes", "agent-images")
 
         fun sample(context: Context) = ResourceSnapshot().apply {
             memoryTime = System.currentTimeMillis()
@@ -153,6 +155,23 @@ internal class ResourceSnapshot {
                 arrayOf(IconSets.SELECTION, IconSets.SELECTION, IconSets.PREFIX + "*")).use { rows ->
                 while (rows.moveToNext()) iconUsage += IconUsage(rows.getString(0), rows.getString(1), rows.getString(2),
                     rows.getInt(3) != 0, rows.getString(4), rows.getLong(5), rows.getLong(6))
+            }
+            db.rawQuery("SELECT id,name,project FROM profiles WHERE id IN (SELECT id FROM formal_profiles) OR (project=? AND id!=?)",
+                arrayOf(CommonProfiles.OWNER,CommonProfiles.ICONS)).use { rows ->
+                while (rows.moveToNext()) {
+                    val id = rows.getString(0)
+                    val project = rows.getString(2)
+                    val title = when (project) {
+                        CommonProfiles.OWNER -> "Profile"
+                        ProfileStore.BUILTIN -> context.getString(R.string.builtin_project_name)
+                        else -> owners[project] ?: project
+                    }
+                    if (project == CommonProfiles.OWNER) PaperPolicy.saved(store, id)?.let { live ->
+                        if (!live.builtin) protectedBuilds["${live.project}/${live.build}"] = "Profile · " + rows.getString(1)
+                    }
+                    configSizes[id] = ConfigSize.payload(db, id)
+                    configLabels[id] = title + " · " + rows.getString(1)
+                }
             }
             StudioSettings.addIconUsage(context, store, this)
             db.rawQuery("SELECT project,build FROM profiles JOIN profile_builds ON profiles.id=profile_builds.profile", null).use { rows ->

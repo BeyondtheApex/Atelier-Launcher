@@ -155,7 +155,6 @@ internal fun installPreviewQueries(cache: java.io.File, messenger: BinaryMesseng
                     return@setMethodCallHandler
                 }
                 "profiles.list", "profiles.create", "profiles.clone", "profiles.remove", "profiles.select",
-                "backups.list", "backups.create", "backups.restore",
                 "projects.list", "projects.describe", "projects.inspectArchive", "projects.import", "projects.replace",
                 "projects.create", "projects.clone", "projects.remove", "packages.import",
                 "wallpaper.setLocal", "wallpaper.applyToSystem", "wallpaper.openSystemPicker", "storage.usage", "storage.clearCache",

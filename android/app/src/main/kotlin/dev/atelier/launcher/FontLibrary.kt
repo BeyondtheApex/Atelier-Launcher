@@ -41,7 +41,18 @@ internal class FontLibrary(private val context: Context) {
         catch (_: NoSuchFileException) { throw HostError("font_missing", "Font is no longer installed") }
 
     @Throws(IOException::class)
-    fun remove(id: String?) { Files.deleteIfExists(find(id)) }
+    fun remove(id: String?) {
+        val path = find(id)
+        ProfileStore(context).use { store ->
+            val db = store.writableDatabase
+            CommonProfiles.transaction(db) {
+                val used = db.rawQuery("SELECT 1 FROM scope_values WHERE instance=? AND value=? LIMIT 1",
+                    arrayOf(CommonProfiles.FONTS, requireNotNull(id))).use { it.moveToFirst() }
+                if (used) throw HostError("in_use", "有 Profile 或预览正在使用此字体，请先更换。")
+                Files.deleteIfExists(path)
+            }
+        }
+    }
 
     private fun displayName(uri: Uri): String {
         val raw = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {

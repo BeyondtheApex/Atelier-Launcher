@@ -11,20 +11,15 @@ import android.os.Build
 import android.os.IBinder
 import android.os.Process
 import android.widget.Toast
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -103,7 +98,7 @@ internal fun ColorPermission() {
     fun refresh() {
         val now = SystemPalette.granted(context)
         if (now && !granted) {
-            context.sendBroadcast(Intent(SystemPalette.REFRESH).setPackage(context.packageName))
+            scope.launch(Dispatchers.IO) { ProfileTheme.apply(context) }
             message = 0
         }
         granted = now
@@ -159,52 +154,34 @@ internal fun ColorPermission() {
         }
         request?.start()
     }
-    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.palette_title), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-        Text(stringResource(if (granted) R.string.palette_granted else R.string.palette_missing),
-            color = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.labelMedium)
-    }
-    Text(stringResource(R.string.palette_note), Modifier.padding(vertical = 6.dp),
-        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     val button = when {
         granted -> R.string.palette_enabled
         busy -> R.string.palette_wait
         !ready || message == R.string.palette_denied -> R.string.palette_open
         else -> R.string.palette_button
     }
-    // One clipped outline for both targets, including their pressed states.
-    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
-                .clickable(enabled = !busy && !granted, role = Role.Button, onClick = ::authorize)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                if (busy) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(stringResource(button), style = MaterialTheme.typography.labelLarge)
-            }
-            VerticalDivider(Modifier.height(20.dp), color = LocalContentColor.current.copy(alpha = .25f))
-            Box(Modifier.width(48.dp).fillMaxHeight().heightIn(min = 48.dp).clickable(role = Role.Button) {
-                val command = "adb shell pm grant --user " + Process.myUserHandle().hashCode() +
-                    " " + context.packageName + " " + SystemPalette.PERMISSION
-                context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("ADB", command))
-                Toast.makeText(context, R.string.palette_copied, Toast.LENGTH_SHORT).show()
-            }, contentAlignment = Alignment.Center) {
-                Icon(painterResource(R.drawable.studio_info), stringResource(R.string.palette_copy), Modifier.size(22.dp))
-            }
-        }
+    var show by remember { mutableStateOf(false) }
+    LaunchedEffect(granted) { if (granted) show = false }
+    Button(onClick = { show = true }, enabled = !granted, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(if (granted) R.string.palette_enabled else R.string.palette_authorize))
     }
-    if (!granted) {
-        val hint = when {
-            message != 0 -> message
-            !ready -> R.string.palette_offline
-            else -> R.string.palette_alternative
-        }
-        Text(stringResource(hint), Modifier.padding(top = 6.dp).semantics { liveRegion = LiveRegionMode.Polite },
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    if (show) WorkspaceDialog(
+        onDismissRequest = { show = false },
+        title = { Text(stringResource(R.string.palette_title)) },
+        text = {
+            Column {
+                Text(stringResource(if (message != 0) message else R.string.palette_note),
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                TextButton(onClick = ::authorize, enabled = !busy) { Text(stringResource(button)) }
+                TextButton(onClick = {
+                    val command = "adb shell pm grant --user " + Process.myUserHandle().hashCode() +
+                        " " + context.packageName + " " + SystemPalette.PERMISSION
+                    context.getSystemService(ClipboardManager::class.java)
+                        .setPrimaryClip(ClipData.newPlainText("ADB", command))
+                    Toast.makeText(context, R.string.palette_copied, Toast.LENGTH_SHORT).show()
+                }) { Text(stringResource(R.string.palette_copy)) }
+            }
+        },
+        confirmButton = { TextButton(onClick = { show = false }) { Text(stringResource(android.R.string.cancel)) } }
+    )
 }

@@ -27,7 +27,7 @@ internal class AppNames(private val context: Context, private val values: Scoped
 
     fun set(user: UserHandle, serial: Long, component: ComponentName, displayName: String, aliases: List<String>, icon: Map<String, Any>?) {
         val label = displayName.trim { it <= ' ' }
-        if (label.length > 128 || aliases.size > 16) throw HostError("invalid_argument", "显示名最多 128 个字符，最多可设 16 个别名")
+        if (label.length > 128) throw HostError("invalid_argument", "显示名最多 128 个字符")
         val names = linkedSetOf<String>()
         for (raw in aliases) {
             val name = raw.trim { it <= ' ' }

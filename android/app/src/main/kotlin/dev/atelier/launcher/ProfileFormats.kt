@@ -17,7 +17,7 @@ internal object ProfileFormats {
                 "DELETE FROM profiles WHERE id=OLD.snapshot; END")
         db.execSQL("CREATE TABLE format_trials(profile TEXT PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE," +
                 "prior INTEGER NOT NULL)")
-        db.execSQL("CREATE VIEW formal_profiles AS SELECT * FROM profiles WHERE id NOT IN (SELECT draft FROM previews) " +
+        db.execSQL("CREATE VIEW formal_profiles AS SELECT * FROM profiles WHERE project!='@common' AND id NOT IN (SELECT draft FROM previews) " +
                 "AND id NOT IN (SELECT snapshot FROM format_checkpoints)")
         db.execSQL("ALTER TABLE previews ADD COLUMN format_epoch INTEGER NOT NULL DEFAULT 0")
         db.execSQL("ALTER TABLE previews ADD COLUMN data_format INTEGER NOT NULL DEFAULT 1")

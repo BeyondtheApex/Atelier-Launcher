@@ -34,18 +34,22 @@ internal object ProjectRemoval {
                 if (jobs.hasPending(id)) throw HostError("in_use", "请先完成或取消该项目的构建任务")
                 db.beginTransactionNonExclusive()
                 try {
+                    if (DatabaseUtils.longForQuery(db, "SELECT EXISTS(SELECT 1 FROM scope_values " +
+                            "WHERE instance=? AND name=? AND value=?)",
+                            arrayOf(CommonProfiles.PAPER, CommonProfiles.LIVE, id)) != 0L)
+                        throw HostError("in_use", "Profile 或预览正在使用此项目的动态壁纸，请先更换。")
                     val inUse = DatabaseUtils.longForQuery(db,
                         "SELECT EXISTS(SELECT 1 FROM deployment WHERE project=? " +
                             "UNION ALL SELECT 1 FROM previews JOIN profiles ON id=draft WHERE project=? " +
                             "UNION ALL SELECT 1 FROM runtime_actions WHERE project=? AND state IN ('dispatching','pending_user_action'))",
                         arrayOf(id, id, id))
-                    if (inUse != 0L || ProjectBackups.pending(context, id))
+                    if (inUse != 0L)
                         throw HostError("in_use", "活动、回退、预览或待处理操作正在引用此项目")
                     db.execSQL("INSERT OR IGNORE INTO retired_projects(project) VALUES(?)", arrayOf(id))
                     for (profile in store.forProject(id)) DatabaseCatalog.prepareRemoval(store, profile.id())
                     db.execSQL("DELETE FROM profile_builds WHERE profile IN (SELECT id FROM profiles WHERE project=?)", arrayOf(id))
                     for (table in listOf("profiles", "runtime_actions", "profile_requests", "capability_reviews",
-                        "legacy_capability_builds", "formal_build_reviews", "studio_settings"))
+                        "legacy_capability_builds", "formal_build_reviews", "studio_settings", "profile_bindings"))
                         db.delete(table, "project=?", arrayOf(id))
                     db.setTransactionSuccessful()
                 } finally { db.endTransaction() }

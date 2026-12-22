@@ -7,25 +7,33 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import java.io.IOException
 
-internal class ProfileWallpaper(context: Context, store: ProfileStore, private val profile: String) {
+internal class ProfileWallpaper(private val context: Context, private val store: ProfileStore, private val profile: String) {
     private val values = store.values()
     private val system = context.getSystemService(WallpaperManager::class.java)
     @JvmField val renderer = WallpaperRenderer(context)
 
-    private fun snapshot() = values.read(profile, "", WallpaperLayout.KEYS, true)
-    fun read() = WallpaperLayout.read(snapshot().values())
+    private fun snapshot() = values.read(profile, CommonProfiles.PAPER, null, true)
+    fun read(): WallpaperLayout {
+        val row = snapshot().values()
+        return if (!(row[CommonProfiles.LIVE] as? String).isNullOrBlank() ||
+            PaperPolicy.forced(context, store.readableDatabase, profile)) WallpaperLayout.read(emptyMap<String,String>())
+        else WallpaperLayout.read(row)
+    }
     fun state() = read().result(renderer.assets)
 
     fun save(original: WallpaperLayout, edit: WallpaperLayout) {
+        if (PaperPolicy.forced(context, store.readableDatabase, profile)) throw HostError("unsupported", "当前项目使用配套动态壁纸")
         if (edit.mode() == "photo" && renderer.assets.resolve(edit.asset()) == null)
             throw HostError("asset_missing", "请先选择可读取的壁纸图片")
         repeat(4) { attempt ->
             val current = snapshot()
-            if (original != WallpaperLayout.read(current.values()))
+            if (original != read())
                 throw HostError("revision_conflict", "壁纸已在另一处修改，请重新打开")
-            if (original == edit) return
+            if (original == edit && !current.values().containsKey(CommonProfiles.LIVE)) return
             try {
-                values.write(profile, "", current.revision(), edit.settings(), emptyList())
+                val settings = edit.settings()
+                val removed = (WallpaperLayout.KEYS - settings.keys) + listOf(CommonProfiles.LIVE, CommonProfiles.BUILD)
+                values.write(profile, CommonProfiles.PAPER, current.revision(), settings, removed)
                 return
             } catch (changed: HostError) {
                 if (changed.code != "revision_conflict" || attempt == 3) throw changed

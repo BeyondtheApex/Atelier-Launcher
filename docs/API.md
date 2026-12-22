@@ -10,8 +10,7 @@
 | `home.status`、`home.requestRole`、`manager.open` | 查询默认桌面状态，打开系统桌面选择流程，或从任意壳进入管理页的指定项目。系统选择由用户完成。 |
 | `projects.list`、`projects.describe`、`projects.create`、`projects.clone`、`projects.remove` | 管理项目 ID、名称、入口、来源、工作副本与版本。跨项目操作在用户选定的管理范围内执行。 |
 | `projects.inspectArchive`、`projects.import`、`projects.export`、`projects.replace` | 导入前展示清单、依赖和能力差异。替换时暂存并验证新版本；同名项目按 ID 区分。导入和导出支持系统文件选择器。 |
-| `backups.create`、`backups.list`、`backups.restore` | 按项目生成恢复点或从指定备份恢复；返回版本、锁定依赖和恢复结果。 |
-| `config.get`、`config.set`、`config.watch` | 由宿主定位当前配置及可选的组件实例，读写设置并发布修订变更；同一项目可有多套布局、壁纸和别名。 |
+| `config.get`、`config.set`、`config.watch` | 由宿主定位当前配置及可选的组件实例，读写设置并发布修订变更；普通设置保存在项目或组件实例中，通用字段由绑定的 Profile 提供。 |
 | `files.list`、`files.search`、`files.read`、`files.applyPatch`、`files.diff` | 在选中工作副本列目录、查找、读取、增删改文件和查看差异。搜索命中返回 path、line、excerpt 和与该摘录来自同一次读取的整文件 revision。Dart 与 Agent 均可把它作为 expectedRevision，未开启源码分享时模型只能收到路径、行号和修订等元数据。可省略 checkpoint 自动建点，也可把说明传给 changes.checkpoint 的 label，再将返回的 id 传给 files.applyPatch。对自拟检查点名称返回 invalid_argument，对本项目中不存在的有效格式 ID 返回 checkpoint_missing；Agent 收到重新建点的提示。局部编辑可用 `operation: replace` 传 `oldText` 与 `newText`；原文须唯一匹配，匹配失败返回 `text_mismatch`，并发变化返回 `revision_conflict`。整批共用一个检查点，Dart SDK 0.1.12 的 `SourceEdit.replace` 和 Agent 共用宿主实现。 |
 | `changes.checkpoint`、`changes.list`、`changes.restore` | 保存一次 Agent 或人工修改的起点，按修订恢复。恢复前检查后续编辑，避免覆盖用户的新改动。 |
 | `packages.list`、`packages.inspect`、`packages.import`、`packages.publishLocal` | 枚举和检查本地包；导入归档，或把可编辑包发布为带内容摘要的本地版本。 |
@@ -37,13 +36,13 @@
 | 宿主 API | Android 对接与权限说明 |
 | --- | --- |
 | `apps.list`、`apps.watch`、`apps.launch`、`apps.icon` | 获取可启动 Activity、本地化标签、标识和图标，订阅安装／更新／卸载事件并启动选定应用。按桌面所需范围处理包可见性。 |
-| `apps.setNames` | 按 Android 用户序列号与 Activity 组件设置当前桌面配置的显示名和多个搜索别名。空显示名采用系统名称，空别名列表清除别名。`apps.list` 返回生效的 `label`、系统的 `systemLabel`，以及已设置的 `displayName` 和 `aliases`。 |
-| `icons.listPacks`、`icons.resolve` | 查找兼容图标包并解析单应用图标；显示名、搜索别名、图标覆盖、着色和裁切设置保存在项目配置。 |
+| `apps.setNames` | 按 Android 用户序列号与 Activity 组件设置绑定 Profile 的显示名和多个搜索别名。空显示名采用系统名称，空别名列表清除别名。`apps.list` 返回生效的 `label`、系统的 `systemLabel`，以及已设置的 `displayName` 和 `aliases`。 |
+| `icons.listPacks`、`icons.resolve` | 查找兼容图标包并解析单应用图标；显示名、搜索别名、图标覆盖、着色和裁切设置保存在绑定的 Profile。 |
 | `sensors.list`、`sensors.subscribe`、`sensors.configure`、`sensors.status`、`sensors.events`、`sensors.unsubscribe` | 查询设备传感器及宿主支持情况。[跨引擎共享采样](../packages/launcher_sdk/SCENE_RUNTIME.md)，支持按句柄暂停、调频与查询首样本。按 Android 类型字符串和频率打开订阅，返回引擎内句柄、协商周期及状态。重力和加速度计可在订阅时设置 `adaptive: true`，原生层会跳过静止样本，默认关闭。订阅可通过 Dart 流或按游标分页读取。取消可重复调用，释放本引擎句柄无需额外授权。 |
 | `calendar.listCalendars`、`calendar.readEvents`、`calendar.watch` | 枚举可见日历的名称、ID 和项目专属来源标识。按日历、时间区间和字段范围查询事件，可为全天项指定 UTC 日期边界。可见卡片可订阅系统变更后重新查询。读取与监听各自检查声明及 Android 日历权限。 |
 | `contacts.pick`、`contacts.describeSelected`、`contacts.openSelected` | 系统选择器返回项目专属引用。describeSelected 可读取选择时系统提供的显示名，openSelected 打开对应的系统联系人详情。以上操作无需通讯录搜索权限。 |
 | `contacts.search` | 需要联系人搜索时单独声明，检查 Android 联系人读取权限，按查询和所需字段返回结果。 |
-| `widgets.providers`、`widgets.list`、`widgets.bind`、`widgets.configure`、`widgets.attachView`、`widgets.release` | 列出提供方及当前配置的放置实例，发起系统绑定、打开提供方配置、挂接原生视图和回收 ID。Dart 通过 `SystemWidgetView` 呈现交互式 RemoteViews。复制配置保留布局和提供方，首次使用时重新绑定。 |
+| `widgets.providers`、`widgets.list`、`widgets.bind`、`widgets.configure`、`widgets.attachView`、`widgets.release` | 列出提供方及当前配置的放置实例，发起系统绑定、打开提供方配置、挂接原生视图和回收 ID。Dart 通过 `SystemWidgetView` 呈现交互式 RemoteViews。系统小组件布局由项目管理。 |
 | `widgets.move`、`widgets.resize`、`widgets.watch` | 按当前配置移动实例顺序、调整提供方支持的高度、订阅布局变化。`widgets.list` 返回用于展示或工具查询的最新快照。 |
 | `access.declarations`、`access.status`、`access.request`、`access.openSettings`、`access.history` | 展示壳和依赖声明的来源、当前系统授权及实际调用记录。需要运行时授权时发起系统流程，系统要求时才跳设置页。查询和打开界面的接口均不能替用户授予权限。 |
 
@@ -60,15 +59,20 @@
 
 ## 配置、持久化、壁纸与原生扩展
 
+Dart SDK 的 `BoundProfile` 使用项目绑定的通用配置，预览使用独立草稿。`BoundProfile.library.read()` 和 `watch()` 读取和订阅应用整理数据。`update()` 按字段写入，传入 `expectedRevision` 可以检查并发修改。Pins、Dock、隐藏项和文件夹成员均为有序 ID 列表。文件夹对象包含 `id`（以 `folder:` 开头）、`name`、可选 `group` 和 `members`。项目应保留无法显示的条目。不要持久化整个应用抽屉。
+
+`BoundProfile.setTheme(mode: 'dark', seed: '436899', style: 'TONAL_SPOT')` 设置深浅色、RGB 种子色和系统风格。模式可用 `system`、`light` 或 `dark`，颜色可用 `auto`。字体引用使用 `setFonts(body: ..., title: ..., numbers: ...)`。应用名称、别名、单应用图标和替补来源通过 `setAppNames()`、`setFallback()` 写入。仍需声明对应的存储、应用或图标 API 能力。
+
+
 这些操作沿用同一份 Dart／Agent 契约。涉及系统选择器的调用返回完成、取消或待用户操作的状态。大文件、图像和数据库用范围受限的句柄传递，避免把字节经模型工具或 Flutter 通道反复复制。
 
 | 宿主 API | 输入、结果与用途 |
 | --- | --- |
-| `profiles.list`、`profiles.create`、`profiles.clone`、`profiles.select`、`profiles.remove` | 管理同一壳的多套配置。复制创建新 ID 并复制所选用户数据；选择返回激活修订；删除报告将释放的资源。 |
+| `profiles.list`、`profiles.create`、`profiles.clone`、`profiles.select`、`profiles.remove` | 列出通用 Profile，当前绑定排在首位。项目可复制当前绑定或自己创建的 Profile，删除自己创建且未绑定的 Profile。切换请求由用户在管理页确认。 |
 | `storage.read`、`storage.writeBatch`、`storage.delete`、`storage.watch` | 读写当前配置或组件实例的键值，批量写入支持事务与预期修订。上层 config 接口复用此存储。 |
 | `storage.openDatabase`、`storage.query`、`storage.transaction`、`storage.closeDatabase` | 以逻辑名称打开配置或实例的库，执行参数化查询、分页和事务。批次可携带 expectedVersion/newVersion，冲突或写失败整批回滚。`launcher.json` 的 `dataFormatVersion` 单独指定壳能读取的配置格式，默认 1。 |
 | `assets.import`、`assets.list`、`assets.open`、`assets.remove`、`storage.usage`、`storage.clearCache` | 系统选择器导入图片或文件，返回资产 ID 和元数据；查询用量，分别清理可重建缓存与用户资产。工作副本源码继续走 files API。 |
-| `wallpaper.get`、`wallpaper.setMode`、`wallpaper.setLocal`、`wallpaper.watch` | 返回当前配置的模式、资产及裁切参数；切换跟随系统或独立壁纸；通知活动桌面和预览刷新。选择独立壁纸仅写当前配置。 |
+| `wallpaper.get`、`wallpaper.setMode`、`wallpaper.setLocal`、`wallpaper.watch` | 返回当前配置的模式、资产及裁切参数；切换跟随系统或独立壁纸；通知活动桌面和预览刷新。选择独立壁纸写入当前 Profile。项目强制使用配套壁纸时保留原值。 |
 | `wallpaper.colors`、`wallpaper.openSystemPicker`、`wallpaper.applyToSystem` | 读取系统可提供的配色或本地资产配色；打开系统壁纸界面；由用户将选定静态图发布到设备支持的主屏／锁屏目标。全局效果、目标和权限单列。 |
 | `nativeCatalog.list`、`nativeCatalog.inspect`、`nativeCatalog.check` | 查询此 APK 中已集成的原生能力、支持的 Dart 接口版本、ABI、运行模式及权限；用项目锁文件进行编译前兼容性检查，返回缺失项和依赖链。 |
 | `display.activeMode`、`display.preferredMode`、`display.supportedModes`、`display.setPreferredMode` | 查询当前、首选及可用显示模式，在支持的窗口选择首选模式。 |
