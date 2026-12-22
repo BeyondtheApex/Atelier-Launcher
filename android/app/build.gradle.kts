@@ -1,3 +1,5 @@
+import groovy.json.JsonSlurper
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -6,7 +8,7 @@ plugins {
 
 android {
     sourceSets.getByName("main").res.srcDir("../../default-project/android-res")
-    buildFeatures { compose = true; aidl = true }
+    buildFeatures { compose = true; aidl = true; resValues = true }
     namespace = "dev.flutterlauncher.home"
     compileSdk { version = release(37) { minorApiLevel = 0 } }
     ndkVersion = flutter.ndkVersion
@@ -34,6 +36,13 @@ android {
     }
 
     defaultConfig {
+        val manifest = JsonSlurper().parse(file("../../launcher.json"), "UTF-8") as Map<*, *>
+        val projectName = (manifest["name"] as String).trim()
+        val themeName = (manifest["themeName"] as? String)?.trim()
+            ?.takeIf { it.length in 1..128 && it.none(Char::isISOControl) }
+        fun resourceText(text: String) = "\"" + text.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+        resValue("string", "builtin_project_name", resourceText(projectName))
+        resValue("string", "folio_wallpaper", resourceText(themeName ?: projectName))
         val githubClientId = providers.gradleProperty("launcher.githubClientId")
             .orElse(providers.environmentVariable("LAUNCHER_GITHUB_CLIENT_ID")).orNull.orEmpty().trim()
         require(githubClientId.matches(Regex("[a-zA-Z0-9_-]*")))

@@ -7,8 +7,12 @@ import java.nio.file.Path
 import org.json.JSONException
 import org.json.JSONObject
 
-data class WorkspaceManifest(val name: String, val entry: String, val dataFormat: Int, val targets: JSONObject) {
+data class WorkspaceManifest(val name: String, val entry: String, val dataFormat: Int, val targets: JSONObject,
+    val themeName: String? = null) {
     companion object {
+        fun themeName(doc: JSONObject): String? =
+            (doc.opt("themeName") as? String)?.trim()?.takeIf { it.length in 1..128 && it.none(Char::isISOControl) }
+
         const val DATA_FORMAT = "dataFormatVersion"
         const val ORIGINAL_FORMAT = 1
 
@@ -37,7 +41,7 @@ data class WorkspaceManifest(val name: String, val entry: String, val dataFormat
                 if (name.isEmpty() || !relative.endsWith(".dart") || !Files.isRegularFile(entry, NOFOLLOW_LINKS) ||
                     !Files.isRegularFile(files.resolve("pubspec.yaml", false), NOFOLLOW_LINKS))
                     throw IOException("缺少有效的项目名称或入口")
-                return WorkspaceManifest(name, relative, dataFormat(doc), OutputTargets.read(doc))
+                return WorkspaceManifest(name, relative, dataFormat(doc), OutputTargets.read(doc), themeName(doc))
             } catch (invalid: JSONException) {
                 throw IOException("项目清单无效", invalid)
             } catch (invalid: HostError) {

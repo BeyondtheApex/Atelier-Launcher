@@ -12,7 +12,11 @@ import java.nio.file.Files
 internal data class ProjectPreview(val jit: Boolean, val slot: String, val status: Int, val task: ActivityManager.AppTask)
 internal data class ProjectItem(val id: String, val name: String, val source: ShellProjects.Project?, val profiles: Int, val files: Long,
     val jit: Boolean, val builds: List<ProjectCompiler.Build>, val previews: List<ProjectPreview>, val declarations: Int?,
-    val published: DesktopDeployment.Version? = null, val targets: Set<String> = emptySet(), val repository: Boolean = false)
+    val published: DesktopDeployment.Version? = null, val targets: Set<String> = emptySet(), val repository: Boolean = false,
+    val themeName: String? = source?.themeName) {
+    val title get() = themeName ?: name
+    val subtitle get() = name.takeIf { it != title }
+}
 internal data class ProjectLibrary(val items: List<ProjectItem>, val damaged: List<String>, val current: DesktopDeployment.Version,
     val previous: DesktopDeployment.Version?, val history: List<BuildJobs.HistoryEntry>,
     val wallpaper: DesktopDeployment.Version?, val previousWallpaper: DesktopDeployment.Version?)
@@ -79,7 +83,7 @@ internal class ProjectsState(private val app: Application) : AndroidViewModel(ap
             val previous = DesktopDeployment.get(db, "previous")
             for (record in listOf(null) + records) {
                 val id = record?.id() ?: ProfileStore.BUILTIN
-                val name = record?.name() ?: app.getString(R.string.ui_built_in_portrait_desktop)
+                val name = record?.name() ?: app.getString(R.string.builtin_project_name)
                 val count = profiles.forProject(id).size
                 val files = record?.catalog?.getLong("files") ?: record?.directory()?.toPath()?.resolve("lib")?.let { root ->
                     if (Files.isDirectory(root)) Files.walk(root).use { entries -> entries.filter { Files.isRegularFile(it) }.count() } else 0L
@@ -97,7 +101,8 @@ internal class ProjectsState(private val app: Application) : AndroidViewModel(ap
                     PreviewLayers.targets(app, id, null).keys().asSequence().toSet()
                 }.getOrDefault(emptySet())
                 items += ProjectItem(id, name, record, count, files, record != null && mode.getBoolean(id, true), builds, previews, caps,
-                    targets = targets, repository = record != null && ProjectGit(app, id).exists)
+                    targets = targets, repository = record != null && ProjectGit(app, id).exists,
+                    themeName = if (record == null) app.getString(R.string.folio_wallpaper) else record.themeName)
             }
             for (version in listOfNotNull(current, previous)) {
                 val id = version.project()

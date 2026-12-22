@@ -34,7 +34,7 @@ key.properties
 /desktop/scene_studio/
 /research/
 
-# Flutter project mounted from the private default-project submodule.
+# Flutter project mounted from the default-project submodule.
 /lib
 /assets
 /pubspec.yaml

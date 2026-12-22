@@ -84,7 +84,7 @@ internal fun ProjectGallery(
                         .border(1.dp, colors.outlineVariant, shape)
                         .clickable(role = Role.Button, onClickLabel = label) {
                             if (page != index) show(page) else expanded = if (open) null else entry.id
-                        }.semantics { contentDescription = entry.name }
+                        }.semantics { contentDescription = listOfNotNull(entry.title, entry.subtitle).joinToString(", ") }
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         GalleryCover(entry, !reading && !pager.isScrollInProgress && page == index, refresh, frame, open) {
                             androidx.compose.animation.AnimatedVisibility(open, Modifier.align(Alignment.Center),
@@ -118,8 +118,14 @@ internal fun ProjectGallery(
                 Column(Modifier.widthIn(max = 500.dp).heightIn(max = infoHeight).verticalScroll(rememberScrollState())
                     .padding(horizontal = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(current.name, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(current.title, style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            current.subtitle?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                         if ((names[current.name] ?: 0) > 1) Text(current.id.take(8), Modifier.padding(horizontal = 6.dp),
                             style = MaterialTheme.typography.labelMedium)
                         Text("${index + 1} / ${items.size}", color = colors.primary, style = MaterialTheme.typography.labelLarge)

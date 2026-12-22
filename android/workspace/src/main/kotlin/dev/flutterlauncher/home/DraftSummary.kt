@@ -25,6 +25,6 @@ object DraftSummary {
         }
         return JSONObject().put("name", manifest.name).put("entry", manifest.entry).put("targets", manifest.targets)
             .put(WorkspaceManifest.DATA_FORMAT, manifest.dataFormat).put("files", files).put("bytes", bytes)
-            .put("packages", packages)
+            .put("packages", packages).putOpt("themeName", manifest.themeName)
     }
 }

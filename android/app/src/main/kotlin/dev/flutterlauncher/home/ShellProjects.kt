@@ -18,7 +18,8 @@ internal class ShellProjects(context: Context) {
     private val app = context.applicationContext
     private val root = ProjectWorkspace.projects(app)
 
-    data class Project(private val id: String, private val name: String, private val directory: File, private val entry: String, val catalog: JSONObject? = null) {
+    data class Project(private val id: String, private val name: String, private val directory: File, private val entry: String, val catalog: JSONObject? = null,
+        val themeName: String? = catalog?.let(WorkspaceManifest::themeName)) {
         fun id() = id
         fun name() = name
         fun directory() = directory
@@ -203,7 +204,7 @@ internal class ShellProjects(context: Context) {
         @JvmStatic @Throws(IOException::class)
         fun inspect(directory: File): Project {
             val manifest = WorkspaceManifest.read(directory.toPath())
-            return Project(directory.name, manifest.name, directory, manifest.entry)
+            return Project(directory.name, manifest.name, directory, manifest.entry, themeName = manifest.themeName)
         }
 
         @JvmStatic @Throws(IOException::class)

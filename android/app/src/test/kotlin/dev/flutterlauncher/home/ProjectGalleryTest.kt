@@ -4,6 +4,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ProjectGalleryTest {
+    @Test fun themeAndLocalProjectNamesStayDistinct() {
+        val item = ProjectItem("id", "My copy", null, 0, 0, false, emptyList(), emptyList(), null)
+        assertEquals("My copy", item.title)
+        assertNull(item.subtitle)
+        assertNull(item.copy(themeName = "My copy").subtitle)
+        val themed = item.copy(themeName = "Spring")
+        assertEquals("Spring", themed.title)
+        assertEquals("My copy", themed.subtitle)
+    }
+
     @Test fun explicitCoverSurvivesNewRecordings() {
         val recent = RenderItem("demo.mp4", "a", 900, 25)
         val image = RenderItem("cover.png", "a", 50, 25)

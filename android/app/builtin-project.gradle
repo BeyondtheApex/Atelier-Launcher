@@ -47,7 +47,7 @@ def archive = tasks.register('bundleBuiltinProject', Zip) {
     reproducibleFileOrder = true
     duplicatesStrategy = DuplicatesStrategy.FAIL
     from(generated)
-    from(new File(workspace, 'default-project')) { include 'README.md' }
+    from(new File(workspace, 'default-project')) { include 'README.md', 'LICENSE' }
     from(workspace) { include 'assets/**', 'l10n.yaml', 'pubspec.lock', 'launcher.json' }
     packages.each { pkg ->
         // Portable project ZIPs preserve files only. A native-only package still needs its lib/ URI.
@@ -59,7 +59,7 @@ def archive = tasks.register('bundleBuiltinProject', Zip) {
             include 'lib/**', 'assets/**', 'pubspec.yaml', 'LICENSE*', 'NOTICE*'
             if (pkg.name == 'flutter_local_notifications_web') include 'web/notifications_service_worker.js'
             if (pkg.destination) include 'launcher.json'
-            if (!pkg.destination) exclude 'assets/**'
+            if (!pkg.destination) exclude 'assets/**', 'LICENSE*'
         }
     }
 }
