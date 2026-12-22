@@ -60,7 +60,9 @@ jobs:
           flutter pub get --enforce-lockfile
       - name: Build and verify both APK pairs
         run: |
-          bash android/gradlew -p android :app:verifyLauncherApk \
+          # Kotlin and Android lint share the same JVM on a clean runner.
+          bash android/gradlew -p android --no-daemon :app:verifyLauncherApk \
+            "-Dorg.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1536m -XX:ReservedCodeCacheSize=768m -XX:+UseG1GC -Dfile.encoding=UTF-8" \
             -Ptarget-platform=android-x64,android-arm64 -Ptarget=lib/main.dart
           mkdir apks
           for module in app runner; do
