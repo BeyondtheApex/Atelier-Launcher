@@ -170,7 +170,10 @@ def fontsDir = layout.buildDirectory.dir('generated/runtime-fonts')
 def fonts = tasks.register('prepareRuntimeFonts', Sync) {
     into fontsDir
     from(new File(flutterSdk, 'bin/cache/artifacts/material_fonts')) {
+        // Flutter's archive uses mixed case, while some SDK caches use lowercase.
+        caseSensitive = false
         include 'materialicons-regular.otf', 'materialicons_license.txt'
+        rename { name -> name.toLowerCase(Locale.ROOT) }
         into 'shell-fonts'
     }
 }
