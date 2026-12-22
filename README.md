@@ -48,15 +48,17 @@ Flutter Launcher 是一个 Android 宿主。它让作者把桌面、动态壁纸
 
 ## 从源码构建
 
-主包运行正式桌面，配套的 Runner 负责手机端编译和预览，两包需要相同签名。宿主通过 Git 子模块固定默认主题版本，需要能读取两个仓库。使用 Flutter 3.50.1、Dart 3.14.0、JDK 21、Android SDK 37.0、NDK 28.2.13676358 和 CMake 3.22.1，按[工具链说明](android/toolchain/README.md)准备预览引擎。在宿主根目录运行下方命令。更新子模块后重新运行准备脚本。
+主包运行正式桌面，配套的 Runner 负责手机端编译和预览，两包需要相同签名。宿主通过 Git 子模块固定默认主题版本，需要能读取两个仓库。使用 Flutter 3.50.1、Dart 3.14.0、JDK 21、Android SDK 37.0、NDK 28.2.13676358 和 CMake 3.22.1，按[工具链说明](android/toolchain/README.md)准备预览引擎。在宿主根目录用 PowerShell 运行下方命令。更新子模块后重新运行准备脚本。Linux 和 macOS 使用 `sh android/gradlew`。
 
-```sh
+```powershell
 git submodule update --init default-project
 python tools/prepare_theme.py
 flutter pub get
 dart analyze lib
-flutter build apk --release --target-platform android-x64,android-arm64 --no-pub
+.\android\gradlew.bat -p android :app:verifyLauncherApk "-Ptarget-platform=android-x64,android-arm64" "-Ptarget=lib/main.dart"
 ```
+
+主包和 Runner 分别生成在 `build/app/outputs/apk/release/` 和 `build/runner/outputs/apk/release/`。选择同一架构的两个 APK 一起安装。
 
 ## 许可
 
@@ -85,7 +87,7 @@ On-device compilation supports pure Dart and compatible Flutter code. Native plu
 
 ### Building the host
 
-The main APK runs the active home screen. The Runner APK compiles and previews projects. Both require the same signing key. Check out both repositories using the submodule command above, prepare the [toolchain](android/toolchain/README.md) and run the remaining commands from the host root. Repeat `python tools/prepare_theme.py` after updating the submodule. The [full guide](docs/guide.zh-CN.md) is in Chinese.
+The main APK runs the active home screen. The Runner APK compiles and previews projects. Both require the same signing key. Check out both repositories using the submodule command above, prepare the [toolchain](android/toolchain/README.md) and run the PowerShell commands from the host root. On Linux and macOS, use `sh android/gradlew` instead of the batch file. Repeat `python tools/prepare_theme.py` after updating the submodule. The verified APKs are under `build/app/outputs/apk/release/` and `build/runner/outputs/apk/release/`. Install the pair for the same ABI. The [full guide](docs/guide.zh-CN.md) is in Chinese.
 
 ### Licensing
 

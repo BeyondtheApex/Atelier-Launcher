@@ -22,8 +22,9 @@
 python tools/prepare_theme.py
 flutter pub get
 dart analyze lib
-flutter build apk --release --target-platform android-x64,android-arm64 --no-pub
+.\android\gradlew.bat -p android :app:verifyLauncherApk "-Ptarget-platform=android-x64,android-arm64" "-Ptarget=lib/main.dart"
 adb install -r build/app/outputs/apk/release/app-arm64-v8a-release.apk
+adb install -r build/runner/outputs/apk/release/runner-arm64-v8a-release.apk
 ```
 
 打开应用列表的「桌面管理」即可看到当前桌面和全部项目。内置竖屏桌面可从项目菜单复制。自建项目的菜单用于选择 JIT 或 AOT 预览、设置 AOT 启动桌面、管理源码和配置。首页的「备份中心」按项目显示个人恢复点和分享模板。「资源管理」可查看进程内存、项目和会话的磁盘占用，也可清理交互式 JIT 缓存并查看释放量。侧栏底部可选择系统默认桌面或打开系统动态壁纸预览。点击项目列表右上角的「＋」可新建或导入项目。
@@ -103,8 +104,8 @@ Android 管理界面使用 Android 系统字符串资源。默认主题可在长
 首次检出后在根目录执行 `flutter pub get`。Flutter 生成本机依赖配置；Gradle Wrapper 已随仓库提交。Android SDK、Flutter SDK 和签名环境按本机路径配置。可用以下命令核验构建。
 
 ```powershell
-# 在完成上面的 flutter build 后验证双 ABI、签名、工具输入和 release lint
-.\android\gradlew.bat -p android :app:verifyLauncherApk :app:lintRelease -Ptarget-platform=android-x64,android-arm64 -Ptarget=lib/main.dart
+# 核验两种 ABI、签名和工具输入，并运行 release lint
+.\android\gradlew.bat -p android :app:verifyLauncherApk :app:lintRelease "-Ptarget-platform=android-x64,android-arm64" "-Ptarget=lib/main.dart"
 ```
 
 ## 项目目标
