@@ -4,7 +4,9 @@
 | --- | --- | --- |
 | ![樱花场景与正在播放的音乐](docs/showcase/home.webp) | ![打开应用目录，壁纸同步拉近](docs/showcase/index.webp) | ![展开 Today 查看内置卡片](docs/showcase/today.webp) |
 
-[默认主题仓库 · 上伊那ぼたん、酔へる姿は百合の花](https://github.com/BeyondtheApex/kamiina-botan) · [vivo 实机录屏 / Screen recording](https://github.com/BeyondtheApex/kamiina-botan/blob/main/docs/showcase/vivo.mp4) · [English](#english)
+[默认主题仓库 · 上伊那ぼたん、酔へる姿は百合の花](https://github.com/BeyondtheApex/kamiina-botan) · [English](#english)
+
+https://github.com/user-attachments/assets/c9cdd16e-8538-4aa8-aee5-102dc575b114
 
 在 vivo V2186A 上右滑打开应用目录，壁纸跟着手指拉近，人物停在列表旁。上滑展开 Today，树冠退到页顶，给小组件腾出位置。上图是默认主题对这两个手势的处理。
 
@@ -66,7 +68,7 @@ dart analyze lib
 
 ## English
 
-Flutter Launcher is an Android host for sharing a home screen and a live wallpaper as one Flutter project. In the [default theme](https://github.com/BeyondtheApex/kamiina-botan), opening the app index moves the camera past the branches and leaves the figure beside the list. Expanding Today makes room for widgets. The screenshots and [recording](https://github.com/BeyondtheApex/kamiina-botan/blob/main/docs/showcase/vivo.mp4) came from a vivo V2186A.
+Flutter Launcher is an Android host for sharing a home screen and a live wallpaper as one Flutter project. In the [default theme](https://github.com/BeyondtheApex/kamiina-botan), opening the app index moves the camera past the branches and leaves the figure beside the list. Expanding Today makes room for widgets. The screenshots and 17-second recording above came from a vivo V2186A.
 
 Each project controls its layout, app navigation, gestures and wallpaper response. You can already share a project, import it on another phone, change the Dart code and run both layers together.
 
