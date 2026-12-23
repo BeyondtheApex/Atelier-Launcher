@@ -28,6 +28,7 @@ object DraftSummary {
             .put(WorkspaceManifest.DATA_FORMAT, manifest.dataFormat).put("files", files).put("bytes", bytes)
             .put("allowOtherWallpapers", source.optBoolean("allowOtherWallpapers", true))
             .put("standaloneWallpaper", source.optBoolean("standaloneWallpaper", true))
+            .put("wallpaperSupport", OutputTargets.wallpaperSupport(source))
             .putOpt("dataSchemaId", source.optString("dataSchemaId").takeIf { it.isNotBlank() })
             .put("packages", packages).putOpt("themeName", manifest.themeName)
     }

@@ -26,6 +26,7 @@ open class FlutterWallpaperService : WallpaperService() {
     private val worker = Executors.newSingleThreadExecutor()
     private val engines = mutableSetOf<Layer>()
     private var version: DesktopDeployment.Version? = null
+    private lateinit var screenEvents: ScreenEvents
     private var confirmed = false
     private var loaded = false
     private var alive = true
@@ -44,6 +45,11 @@ open class FlutterWallpaperService : WallpaperService() {
 
     override fun onCreate() {
         super.onCreate()
+        screenEvents = ScreenEvents(this) { event ->
+            engines.forEach { layer ->
+                if (!layer.isPreview) layer.channel?.invokeMethod("screen", event)
+            }
+        }
         val filter = IntentFilter(SystemPalette.REFRESH)
         if (this !is FolioWallpaperService) filter.addAction(WallpaperDeployment.CHANGED)
         androidx.core.content.ContextCompat.registerReceiver(this, switch, filter,
@@ -65,6 +71,7 @@ open class FlutterWallpaperService : WallpaperService() {
 
     override fun onDestroy() {
         alive = false
+        screenEvents.close()
         unregisterReceiver(switch)
         worker.shutdown()
         super.onDestroy()
@@ -289,10 +296,43 @@ open class FlutterWallpaperService : WallpaperService() {
         // reports a first frame again for each new surface, even with a warm engine.
         private fun state(surface: dev.flutterlauncher.contract.WallpaperSurface = surfaceState()): Map<String, Any> {
             lastRotation = displays.getDisplay(surface.displayId)?.rotation ?: 0
-            return surface.state() + mapOf(
+            val flags = if (!isPreview && Build.VERSION.SDK_INT >= 34) wallpaperFlags else 0
+            val extra = mutableMapOf<String, Any>()
+            if (!isPreview) screenEvents.locked?.let { extra["keyguardLocked"] = it }
+            if (flags != 0) {
+                extra["isHomeWallpaper"] = flags and android.app.WallpaperManager.FLAG_SYSTEM != 0
+                extra["isLockWallpaper"] = flags and android.app.WallpaperManager.FLAG_LOCK != 0
+            }
+            return surface.state() + extra + mapOf(
                 "rotation" to lastRotation,
                 "frameReady" to (surface.attached && runtime?.renderer?.isDisplayingFlutterUi == true)
             )
+        }
+
+        override fun onWallpaperFlagsChanged(which: Int) {
+            channel?.invokeMethod("state", state())
+        }
+
+        override fun onCommand(action: String?, x: Int, y: Int, z: Int, extras: Bundle?,
+                               resultRequested: Boolean): Bundle? {
+            // Never pass Android Parcelables or arbitrary Bundles into Flutter.
+            val values = mutableMapOf<String, Any>()
+            if (extras != null) runCatching {
+                for (key in extras.keySet()) {
+                    @Suppress("DEPRECATION")
+                    when (val value = extras.get(key)) {
+                        is String, is Int, is Long, is Double, is Boolean -> values[key] = value
+                        is Float -> values[key] = value.toDouble()
+                        is android.graphics.Rect -> values[key] = listOf(value.left, value.top, value.right, value.bottom)
+                    }
+                }
+            }
+            if (action != null) channel?.invokeMethod("command", mapOf(
+                "action" to action, "x" to x, "y" to y, "z" to z, "extras" to values,
+                "resultRequested" to resultRequested, "preview" to isPreview,
+                "elapsedNs" to SystemClock.elapsedRealtimeNanos()
+            ))
+            return super.onCommand(action, x, y, z, extras, resultRequested)
         }
 
         private fun visibility(visible: Boolean) {

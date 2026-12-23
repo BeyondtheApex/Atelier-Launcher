@@ -7,6 +7,8 @@ import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.*
 
 internal object WallpaperDeployment {
@@ -80,10 +82,23 @@ internal object WallpaperDeployment {
         }
     }
 
-    fun open(c: Context, builtin: Boolean = false): Boolean {
+    fun open(c: ComponentActivity, builtin: Boolean = false, onReturn: (() -> Unit)? = null): Boolean {
         val intent = Intent(WallpaperManager.ACTION_CHANGE_LIVE_WALLPAPER)
             .putExtra(WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT, ComponentName(c, if (builtin) FolioWallpaperService::class.java else FlutterWallpaperService::class.java))
-        return runCatching { c.startActivity(intent) }.isSuccess ||
+        val opened = runCatching { c.startActivity(intent) }.isSuccess ||
             runCatching { c.startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)) }.isSuccess
+        if (opened && onReturn != null) {
+            var left = false
+            c.lifecycle.addObserver(object : LifecycleEventObserver {
+                override fun onStateChanged(source: androidx.lifecycle.LifecycleOwner, event: Lifecycle.Event) {
+                    if (event == Lifecycle.Event.ON_PAUSE) left = true
+                    if (left && event == Lifecycle.Event.ON_RESUME) {
+                        source.lifecycle.removeObserver(this)
+                        onReturn()
+                    }
+                }
+            })
+        }
+        return opened
     }
 }

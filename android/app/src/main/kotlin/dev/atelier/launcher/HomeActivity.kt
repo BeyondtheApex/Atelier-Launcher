@@ -260,6 +260,7 @@ class HomeActivity : FlutterFragmentActivity(), FlutterUiDisplayListener {
 
     private var folioHealth: FolioHealth? = null
     private val playback by lazy { DesktopPlayback(this) }
+    private var screenEvents: ScreenEvents? = null
     private var layerBridge: dev.flutterlauncher.contract.LayerBridge? = null
 
     private var automation: AutomationBinding? = null
@@ -273,9 +274,18 @@ class HomeActivity : FlutterFragmentActivity(), FlutterUiDisplayListener {
             }
         }
         layerBridge = dev.flutterlauncher.contract.LayerBridge(this, engine.dartExecutor.binaryMessenger, "live", "launcher", projectId()) {
-            mapOf("visible" to resumed, "width" to window.decorView.width, "height" to window.decorView.height)
+            buildMap {
+                put("visible", resumed)
+                put("width", window.decorView.width)
+                put("height", window.decorView.height)
+                if (projectId() == ProfileStore.BUILTIN && android.os.Build.MANUFACTURER.equals("samsung", true)) {
+                    put("folioSamsung", true)
+                }
+            }
         }
         super.configureFlutterEngine(engine)
+        val live = MethodChannel(engine.dartExecutor.binaryMessenger, "dev.flutterlauncher/live-wallpaper")
+        screenEvents = ScreenEvents(this) { live.invokeMethod("screen", it) }
         wallpaperRenderer = java.lang.ref.WeakReference(this)
         val store = this.store ?: ProfileStore(applicationContext).also { store = it }
         val profile = requireNotNull(boot).profile()
@@ -394,7 +404,9 @@ class HomeActivity : FlutterFragmentActivity(), FlutterUiDisplayListener {
             }
             "wallpaper.openLive" -> {
                 val live = store?.let { PaperPolicy.effective(it, requireNotNull(boot)) }
-                WallpaperDeployment.open(this, builtin = live?.builtin ?: (projectId() == ProfileStore.BUILTIN))
+                WallpaperDeployment.open(this, builtin = live?.builtin ?: (projectId() == ProfileStore.BUILTIN)) {
+                    if (live != null) PaperPolicy.checkAfterPicker(this, live)
+                }
                 result.success(null)
             }
             "home.status" -> background(result) { HomeRole.status(this) }
@@ -561,6 +573,7 @@ class HomeActivity : FlutterFragmentActivity(), FlutterUiDisplayListener {
 
     override fun onResume() {
         super.onResume()
+        screenEvents?.emit("desktopResume")
         LauncherLinkService.keepConnected(this)
         val store = this.store ?: return
         if (boot != null && !resumeDesktopVersion()) return
@@ -618,9 +631,11 @@ class HomeActivity : FlutterFragmentActivity(), FlutterUiDisplayListener {
     override fun onWindowFocusChanged(focused: Boolean) {
         super.onWindowFocusChanged(focused)
         if (!focused) haptics?.release()
+        screenEvents?.emit(if (focused) "desktopFocus" else "desktopBlur")
     }
 
     override fun onPause() {
+        screenEvents?.emit("desktopPause")
         haptics?.release()
         metrics.paused()
         resumed = false
@@ -670,6 +685,8 @@ class HomeActivity : FlutterFragmentActivity(), FlutterUiDisplayListener {
         automation = null
         folioHealth?.close()
         folioHealth = null
+        screenEvents?.close()
+        screenEvents = null
         layerBridge?.close()
         layerBridge = null
         if (wallpaperRenderer?.get() === this) wallpaperRenderer = null

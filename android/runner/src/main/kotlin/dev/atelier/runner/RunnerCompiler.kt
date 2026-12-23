@@ -60,6 +60,7 @@ internal class RunnerCompiler(private val context: Context) {
         val hashes = JSONObject().put("targets", dev.atelier.launcher.WorkspaceManifest.read(root).targets)
             .put("allowOtherWallpapers", policy.optBoolean("allowOtherWallpapers", true))
             .put("standaloneWallpaper", policy.optBoolean("standaloneWallpaper", true))
+            .put("wallpaperSupport", dev.atelier.launcher.OutputTargets.wallpaperSupport(policy))
         for (file in listOf(artifact, assets)) {
             val md = java.security.MessageDigest.getInstance("SHA-256")
             Files.newInputStream(file).use { input ->

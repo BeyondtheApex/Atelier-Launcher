@@ -48,6 +48,7 @@ internal object BuildManifest {
                 .put(DataFormat.KEY, dataFormat)
                 .put("allowOtherWallpapers", remote.optBoolean("allowOtherWallpapers", true))
                 .put("standaloneWallpaper", remote.optBoolean("standaloneWallpaper", true))
+                .put("wallpaperSupport", OutputTargets.wallpaperSupport(remote))
                 .put("engine", ProjectRevision.ENGINE).put("abi", Build.SUPPORTED_ABIS[0])
                 .put("compiler", BuildConfig.DEVICE_COMPILER_ID).put("hostApi", HostOperations.VERSION)
                 .put("nativeCatalog", NativeCatalog.VERSION).put("files", digests)

@@ -41,6 +41,7 @@ data class WorkspaceManifest(val name: String, val entry: String, val dataFormat
                 if (name.isEmpty() || !relative.endsWith(".dart") || !Files.isRegularFile(entry, NOFOLLOW_LINKS) ||
                     !Files.isRegularFile(files.resolve("pubspec.yaml", false), NOFOLLOW_LINKS))
                     throw IOException("缺少有效的项目名称或入口")
+                OutputTargets.wallpaperSupport(doc)
                 return WorkspaceManifest(name, relative, dataFormat(doc), OutputTargets.read(doc), themeName(doc))
             } catch (invalid: JSONException) {
                 throw IOException("项目清单无效", invalid)

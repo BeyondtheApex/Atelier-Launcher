@@ -31,4 +31,11 @@
     <string name="layer_failed">Preview failed</string>
     <string name="paper_preview">Preview wallpaper alone</string>
     <string name="playback_access">Atelier Launcher · Music controls</string>
+    <string name="paper_warning_title">Live wallpaper compatibility</string>
+    <string name="paper_lock_warning">Your lock screen uses “%1$s”. This project does not declare lock screen support. Its artwork may appear incomplete or show the last desktop view. We recommend using it on the home screen only.</string>
+    <string name="paper_home_warning">Your home screen uses “%1$s”. This project does not declare home screen support. Its artwork may appear incomplete. We recommend using it on the lock screen only.</string>
+    <string name="paper_change_target">Change wallpaper</string>
+    <string name="paper_continue">Keep using</string>
+    <string name="paper_choose_lock">In the system preview, set “%1$s” as your lock screen wallpaper.</string>
+    <string name="paper_choose_home">In the system preview, set “%1$s” as your home screen wallpaper.</string>
 </resources>

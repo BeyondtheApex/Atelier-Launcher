@@ -21,6 +21,10 @@
     <string name="manager_tile_manual">下拉快捷设置，点编辑，将“Atelier Studio”拖到常用区域。</string>
     <string name="desktop_setup_title">设置桌面与壁纸</string>
     <string name="desktop_setup_note">要让系统使用本应用的桌面和动态壁纸，请在下方打开系统选单。也可以先进入桌面。</string>
+    <string name="desktop_setup_paper_label">动态壁纸</string>
+    <string name="desktop_setup_home_label">默认桌面</string>
+    <string name="desktop_setup_choose">设置</string>
+    <string name="desktop_setup_home_hint">将本应用设为默认桌面，按主页键即可返回所选项目。</string>
     <string name="desktop_setup_wallpaper">设置动态壁纸</string>
     <string name="desktop_setup_done">已设置</string>
     <string name="desktop_setup_skip">不再显示此提示</string>

@@ -2,6 +2,29 @@
 
 下表用 `模块.操作` 命名。每个操作以同一个版本化契约描述参数、结果、错误、所需声明和作用范围。Dart SDK 把一次性操作映射为 Future，把事件映射为可取消的 Stream；Agent 适配器将同一契约转成模型可调用的工具，持续事件支持按游标分段读取。工具按当前任务提供，完整目录可查询。各版本支持的操作和参数以[宿主契约](../android/app/src/main/assets/host-api.json)为准。
 
+## 动态壁纸与系统事件
+
+宿主按来源转发事件，不合成“已解锁”通知。没有轮询或延时推断。进程未运行时不会补发，两个引擎之间也没有统一的送达顺序。
+
+| Dart 接口 | 来源与适用范围 |
+| --- | --- |
+| `LiveWallpaper.currentState()`、`LiveWallpaper.states` | 壁纸引擎的当前快照与状态回调，含可见性、渲染表面和应用位置。原有 `current()`、`events` 仍可用。 |
+| `LiveWallpaper.screenEvents` | 正式桌面和动态壁纸各自接收 `SCREEN_ON`、`SCREEN_OFF`、`USER_PRESENT` 广播。桌面还收到自己的 `desktopResume`、`desktopPause`、`desktopFocus`、`desktopBlur`。 |
+| `LiveWallpaper.commands` | 壁纸端的 `Engine.onCommand`，含原始 action、x/y/z、preview、resultRequested 与 extras。Dart 只观察命令。extras 保留字符串、布尔、数字和矩形（左、上、右、下整数列表），忽略其他对象。 |
+
+`keyguardLocked` 是读取快照或收到屏幕事件时的系统查询值，锁屏被遮盖、正在退出时仍可能为真。可见性没有变化时，锁屏变化也不一定触发 `states`。`isHomeWallpaper` 和 `isLockWallpaper` 从 Android 14 起标记引擎应用位置，可以同时为真。预览或无法判断的字段为 `null`。订阅后再取初始快照，若期间收到新状态，应忽略迟到的快照。
+
+屏幕事件和命令中的 `elapsedNs` 是宿主收到事件时的 Android 单调时钟时间，可用于比较两个进程的时序。命令名可由系统、桌面或厂商定义。下例仅在系统发出锁屏退出命令时移除装饰。各系统不保证发送该命令或在桌面首帧之前发送。项目应自行管理订阅生命周期，不要用这些信号判断身份验证结果。
+
+```dart
+final subscription = LiveWallpaper.commands.listen((command) {
+  if (!command.preview &&
+      command.action == 'android.wallpaper.keyguardgoingaway') {
+    hideLockDecoration();
+  }
+});
+```
+
 ## 宿主、项目与共享包
 
 | 宿主 API | 输入、结果与用途 |

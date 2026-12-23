@@ -31,4 +31,11 @@
     <string name="layer_failed">预览失败</string>
     <string name="paper_preview">单独预览壁纸</string>
     <string name="playback_access">Atelier 桌面 · 播放控制</string>
+    <string name="paper_warning_title">动态壁纸兼容性提醒</string>
+    <string name="paper_lock_warning">锁屏正在使用「%1$s」。该项目未声明支持锁屏，画面可能不完整或停留在桌面切换前的状态。建议仅用于主屏。</string>
+    <string name="paper_home_warning">主屏正在使用「%1$s」。该项目未声明支持主屏，画面可能不完整。建议仅用于锁屏。</string>
+    <string name="paper_change_target">更改壁纸</string>
+    <string name="paper_continue">继续使用</string>
+    <string name="paper_choose_lock">请在系统预览中将「%1$s」设为锁屏动态壁纸。</string>
+    <string name="paper_choose_home">请在系统预览中将「%1$s」设为主屏动态壁纸。</string>
 </resources>

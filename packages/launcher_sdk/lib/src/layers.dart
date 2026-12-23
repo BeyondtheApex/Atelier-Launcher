@@ -170,7 +170,88 @@ enum WallpaperThemeStyle {
   final String androidName;
 }
 
+/// One engine's state. Missing flags mean unknown (older hosts or previews).
+/// A shared engine may serve both destinations without changing visibility.
+class LiveWallpaperState {
+  const LiveWallpaperState(this.data);
+  final Map<Object?, Object?> data;
+  bool get visible => data['visible'] == true;
+  bool get preview => data['preview'] == true;
+  bool? get keyguardLocked => data['keyguardLocked'] as bool?;
+  bool? get isHomeWallpaper => data['isHomeWallpaper'] as bool?;
+  bool? get isLockWallpaper => data['isLockWallpaper'] as bool?;
+}
+
+/// Android broadcast or HomeActivity callback, with a point-in-time sample.
+/// USER_PRESENT is a broadcast, not a guaranteed unlock transition.
+enum ScreenAction {
+  screenOn('android.intent.action.SCREEN_ON'),
+  screenOff('android.intent.action.SCREEN_OFF'),
+  userPresent('android.intent.action.USER_PRESENT'),
+  desktopResume('desktopResume'),
+  desktopPause('desktopPause'),
+  desktopFocus('desktopFocus'),
+  desktopBlur('desktopBlur');
+
+  const ScreenAction(this.nameOnHost);
+  final String nameOnHost;
+}
+
+class ScreenEvent {
+  const ScreenEvent(this.action, this.elapsedNs, this.keyguardLocked);
+  final ScreenAction action;
+  final int elapsedNs;
+  final bool? keyguardLocked;
+}
+
+/// Read-only copy of an Engine.onCommand call. No reply is expected from Dart.
+/// Action names are open-ended. Vendor/system commands may never arrive.
+class WallpaperCommand {
+  WallpaperCommand.fromMap(Map data)
+    : action = data['action'] as String,
+      x = data['x'] as int,
+      y = data['y'] as int,
+      z = data['z'] as int,
+      elapsedNs = data['elapsedNs'] as int,
+      preview = data['preview'] == true,
+      resultRequested = data['resultRequested'] == true,
+      extras = Map<String, Object?>.from(data['extras'] as Map);
+  final String action;
+  final int x, y, z, elapsedNs;
+  final bool preview, resultRequested;
+  final Map<String, Object?> extras;
+}
+
 class LiveWallpaper {
+  static Future<LiveWallpaperState?> currentState() async {
+    final data = await current();
+    return data == null ? null : LiveWallpaperState(data);
+  }
+
+  static Stream<LiveWallpaperState> get states => events
+      .where((event) => event.method == 'state')
+      .map((event) => LiveWallpaperState(event.arguments as Map));
+
+  static Stream<WallpaperCommand> get commands => events
+      .where((event) => event.method == 'command')
+      .map((event) => WallpaperCommand.fromMap(event.arguments as Map));
+
+  static Stream<ScreenEvent> get screenEvents => events
+      .where((event) => event.method == 'screen')
+      .expand((event) sync* {
+        final data = event.arguments as Map;
+        for (final action in ScreenAction.values) {
+          if (action.nameOnHost == data['action']) {
+            yield ScreenEvent(
+              action,
+              data['elapsedNs'] as int,
+              data['keyguardLocked'] as bool?,
+            );
+            return;
+          }
+        }
+      });
+
   static const _bridge = MethodChannel('dev.flutterlauncher/live-wallpaper');
   static final _events = StreamController<MethodCall>.broadcast();
   static Stream<MethodCall> get events {

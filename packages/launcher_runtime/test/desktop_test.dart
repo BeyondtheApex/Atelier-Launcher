@@ -107,6 +107,31 @@ void main() {
     },
   );
 
+  test('a shared wallpaper reports unlock even when it stays visible', () async {
+    final events = StreamController<Map>(sync: true);
+    addTearDown(events.close);
+    final locks = <bool>[];
+    final session = DesktopSession.wallpaper(
+      gate: WallpaperGate(),
+      surfaces: events.stream,
+      current: () async => null,
+      onVisibility: (_) => fail('visibility did not change'),
+      onSurface: (state) => locks.add(state['keyguardLocked'] as bool),
+      onError: (error) => fail(error.toString()),
+    );
+    addTearDown(session.dispose);
+    for (final locked in [true, false]) {
+      events.add({
+        'visible': true,
+        'frameReady': true,
+        'keyguardLocked': locked,
+        'isHomeWallpaper': true,
+        'isLockWallpaper': true,
+      });
+    }
+    expect(locks, [true, false]);
+  });
+
   test('live surface wins over a late query including its rotation', () async {
     final snapshot = Completer<Map>();
     final surfaces = StreamController<Map>(sync: true);

@@ -1,6 +1,10 @@
 package dev.atelier.launcher
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import android.app.WallpaperManager
 import android.content.ComponentName
 import android.content.Context
@@ -11,10 +15,67 @@ import android.database.sqlite.SQLiteDatabase
 internal object PaperPolicy {
     data class Live(val project: String, val build: String) {
         val builtin get() = project == ProfileStore.BUILTIN
-        fun installed(c: Context) = runCatching {
-            val expected = ComponentName(c, if (builtin) FolioWallpaperService::class.java else FlutterWallpaperService::class.java)
-            WallpaperManager.getInstance(c).wallpaperInfo?.component == expected
-        }.getOrDefault(false)
+        private fun component(c: Context) =
+            ComponentName(c, if (builtin) FolioWallpaperService::class.java else FlutterWallpaperService::class.java)
+
+        fun support(c: Context): Support {
+            if (builtin) return Support(BuildConfig.PAPER_HOME, BuildConfig.PAPER_LOCK)
+            val manifest = OfflinePub.json(FormalBuilds.directory(c, project, build).resolve(BuildManifest.NAME))
+            val flags = OutputTargets.wallpaperSupport(manifest)
+            return Support(flags.getBoolean("home"), flags.getBoolean("lock"))
+        }
+
+        fun placement(c: Context): Placement = runCatching {
+            val wm = WallpaperManager.getInstance(c)
+            val expected = component(c)
+            val home = wm.wallpaperInfo?.component == expected
+            val lockId = wm.getWallpaperId(WallpaperManager.FLAG_LOCK)
+            val lock = when {
+                android.os.Build.VERSION.SDK_INT < 34 -> null
+                wm.getWallpaperInfo(WallpaperManager.FLAG_LOCK)?.component == expected -> true
+                lockId < 0 && home -> true // Shared engine, no separate lock wallpaper.
+                else -> null
+            }
+            Placement(home, lock, wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM), lockId)
+        }.getOrDefault(Placement(false, null, -1, -1))
+    }
+
+    data class Placement(val home: Boolean, val lock: Boolean?, val homeId: Int, val lockId: Int)
+    data class Support(val home: Boolean, val lock: Boolean) {
+        fun mismatch(p: Placement) = when {
+            p.lock == true && !lock -> R.string.paper_lock_warning
+            p.home && !home -> R.string.paper_home_warning
+            else -> null
+        }
+        fun installed(p: Placement) = if (home) p.home else lock && p.lock == true
+    }
+
+    fun warnIfNeeded(activity: ComponentActivity, live: Live, support: Support, placement: Placement, next: () -> Unit) {
+        val warning = support.mismatch(placement)
+        val prefs = activity.getSharedPreferences("paper_warnings", Context.MODE_PRIVATE)
+        val key = "${live.project}/${live.build}/$warning/${placement.homeId}/${placement.lockId}"
+        if (warning == null || prefs.getString("accepted", null) == key) return next()
+        android.app.AlertDialog.Builder(activity)
+            .setTitle(R.string.paper_warning_title)
+            .setMessage(activity.getString(warning, CommonProfiles.projectName(activity, live.project)))
+            .setPositiveButton(R.string.paper_change_target) { _, _ ->
+                if (!WallpaperDeployment.open(activity, live.builtin, next)) next()
+            }
+            .setNegativeButton(R.string.paper_continue) { _, _ ->
+                prefs.edit().putString("accepted", key).apply()
+                next()
+            }
+            .setOnCancelListener { next() }
+            .show()
+    }
+
+    fun checkAfterPicker(activity: ComponentActivity, live: Live) {
+        activity.lifecycleScope.launch {
+            val support = withContext(Dispatchers.IO) { runCatching { live.support(activity) }.getOrNull() }
+            if (support != null && !activity.isFinishing) {
+                warnIfNeeded(activity, live, support, live.placement(activity)) {}
+            }
+        }
     }
 
     fun standalone(c: Context, project: String): Boolean = if (project == ProfileStore.BUILTIN) BuildConfig.STANDALONE_WALLPAPER else
@@ -72,7 +133,7 @@ internal object PaperPolicy {
         return paper
     }
 
-    fun select(activity: Activity, requested: String?, project: String, build: String) {
+    fun select(activity: android.app.Activity, requested: String?, project: String, build: String) {
         require(standalone(activity, project))
         ProfileStore(activity).use { store ->
             val v = DesktopDeployment.active(store.readableDatabase)

@@ -19,6 +19,16 @@ object OutputTargets {
         return targets
     }
 
+    // Old builds guarantee home only. Require a literal boolean opt-in for lock.
+    fun wallpaperSupport(doc: JSONObject): JSONObject {
+        val support = if (doc.has("wallpaperSupport")) doc.optJSONObject("wallpaperSupport")
+            ?: throw IOException("Invalid wallpaperSupport") else JSONObject()
+        if (support.keys().asSequence().any { it !in setOf("home", "lock") || support.opt(it) !is Boolean })
+            throw IOException("Invalid wallpaperSupport")
+        return JSONObject().put("home", support.optBoolean("home", true))
+            .put("lock", support.optBoolean("lock", false))
+    }
+
     fun build(directory: Path) = read(JSONObject(directory.resolve("build.json").toFile().readText()))
 
     fun validate(entry: Path, targets: JSONObject) {

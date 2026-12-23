@@ -21,6 +21,10 @@
     <string name="manager_tile_manual">Edit Quick Settings and drag Atelier Studio into the active area.</string>
     <string name="desktop_setup_title">Home and wallpaper</string>
     <string name="desktop_setup_note">Use the system pickers to select this app for Home and live wallpaper, or continue for now.</string>
+    <string name="desktop_setup_paper_label">Live wallpaper</string>
+    <string name="desktop_setup_home_label">Default launcher</string>
+    <string name="desktop_setup_choose">Set up</string>
+    <string name="desktop_setup_home_hint">Choose this app to open the selected project when you press Home.</string>
     <string name="desktop_setup_wallpaper">Choose live wallpaper</string>
     <string name="desktop_setup_done">Set</string>
     <string name="desktop_setup_skip">Do not show this again</string>
