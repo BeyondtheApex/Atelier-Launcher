@@ -7,6 +7,7 @@ import dev.flutterlauncher.contract.EngineMetrics
 import dev.flutterlauncher.contract.WidgetTouchFactory
 
 import android.content.ActivityNotFoundException
+import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
@@ -32,6 +33,13 @@ import java.nio.file.Files
 import java.util.concurrent.Callable
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+
+// The embedding sends a blanket VM + Dart memory warning for every level
+// >= RUNNING_LOW, including UI_HIDDEN. Keep the ordinary hide notification
+// for native resources without unloading the warm desktop on every app launch.
+internal inline fun routeDesktopTrim(level: Int, hidden: () -> Unit, forward: (Int) -> Unit) {
+    if (level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) hidden() else forward(level)
+}
 
 /** The installed Home owns trusted AOT, system authority and the user's active desktop. */
 class HomeActivity : FlutterFragmentActivity(), FlutterUiDisplayListener {
@@ -190,6 +198,17 @@ class HomeActivity : FlutterFragmentActivity(), FlutterUiDisplayListener {
     fun allows(operation: String) = capabilities.allows(operation)
 
     class DesktopFragment : FlutterFragment() {
+        override fun onTrimMemory(level: Int) {
+            // FlutterFragment also registers as a ComponentCallbacks2 itself.
+            // Filtering only the Activity would miss that delivery path.
+            routeDesktopTrim(level, hidden = {
+                if (isAdded) flutterEngine?.let { engine ->
+                    engine.renderer.onTrimMemory(level)
+                    engine.platformViewsController.onTrimMemory(level)
+                }
+            }, forward = { super.onTrimMemory(it) })
+        }
+
         override fun onFlutterSurfaceViewCreated(flutterSurfaceView: FlutterSurfaceView) {
             // Retain the transparent pixel format for live wallpaper, but let the
             // activity draw its native controls (including FloatingDock) above Flutter.
